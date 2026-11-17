@@ -1,0 +1,45 @@
+﻿# ============================================================
+# 开发环境配置 (dev)
+# 使用场景：本地开发、Mock 服务调试
+# ============================================================
+
+# ---- 被测服务 ----
+api:
+  base_url: "http://127.0.0.1:8000"
+  timeout: 30          # 请求超时（秒）
+
+# ---- 数据库（默认 SQLite 开箱即用；切换 MySQL 只需改 driver）----
+database:
+  driver: "sqlite"                    # sqlite（默认）| mysql
+  file: "mock_server/vshop_mock.db"   # SQLite 数据库文件（相对项目根目录）
+  # ---- MySQL 连接参数（driver=mysql 时使用）----
+  host: "127.0.0.1"
+  port: 3306
+  user: "root"
+  password: "root"
+  database: "vshop_dev"
+  charset: "utf8mb4"
+  pool_size: 5          # 连接池大小
+
+# ---- 日志 ----
+log:
+  level: "DEBUG"        # DEBUG | INFO | WARNING | ERROR
+  rotation: "10 MB"     # 单文件最大大小
+  retention: "7 days"   # 保留时长
+  format: "{time:YYYY-MM-DD HH:mm:ss} | {level:<8} | {name}:{function}:{line} | {message}"
+  file: "logs/test_run.log"
+
+# ---- 重试 ----
+retry:
+  max_attempts: 3       # 最大重试次数
+  backoff_factor: 0.5   # 退避因子（0.5s → 1s → 2s）
+
+# ---- Web 自动化 ----
+web:
+  browser: "chromium"   # chromium | firefox | webkit
+  headless: false        # 无头模式（CI/调试切换）
+  viewport_width: 1440  #适配本机分辨率
+  viewport_height: 900
+  slow_mo: 300          # 操作间隔（毫秒），便于观察
+  screenshot_on_failure: true
+  video_on_failure: true

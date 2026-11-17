@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <title>VShop - 首页</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: Arial, sans-serif; background: #f5f5f5; }
+        .header { background: #409eff; color: #fff; padding: 12px 24px; display: flex; justify-content: space-between; align-items: center; }
+        .header a { color: #fff; text-decoration: none; margin-left: 16px; }
+        .header span { font-size: 14px; }
+        .search-bar { padding: 20px 24px; background: #fff; margin-bottom: 16px; }
+        .search-bar input { padding: 10px 16px; border: 1px solid #ddd; border-radius: 4px; width: 300px; font-size: 14px; }
+        .search-bar button { padding: 10px 20px; background: #409eff; color: #fff; border: none; border-radius: 4px; cursor: pointer; margin-left: 8px; }
+        .product-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 16px; padding: 0 24px; }
+        .product-card { background: #fff; border-radius: 8px; padding: 16px; box-shadow: 0 1px 6px rgba(0,0,0,0.1); }
+        .product-card h3 { font-size: 16px; margin-bottom: 8px; color: #333; }
+        .product-card .price { color: #e74c3c; font-size: 18px; font-weight: bold; }
+        .product-card .stock { color: #999; font-size: 12px; margin-bottom: 12px; }
+        .product-card button { width: 100%; padding: 8px; background: #409eff; color: #fff; border: none; border-radius: 4px; cursor: pointer; }
+        .product-card button:hover { background: #337ecc; }
+        .empty { text-align: center; padding: 60px; color: #999; }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <h1>VShop</h1>
+        <div>
+            <span id="user-info">未登录</span>
+            <a href="/login.html">登录</a>
+            <a href="/cart.html">购物车</a>
+        </div>
+    </div>
+    <div class="search-bar">
+        <input type="text" id="search-input" placeholder="搜索商品...">
+        <button onclick="searchProducts()">搜索</button>
+    </div>
+    <div class="product-grid" id="product-grid">
+        <div class="empty">加载中...</div>
+    </div>
+    <script>
+        const token = localStorage.getItem('token');
+        if (!token) {
+            window.location.href = '/login.html';
+        }
+        async function loadProducts() {
+            const res = await fetch('/api/product/list', { headers: { 'Authorization': 'Bearer ' + token } });
+            const data = await res.json();
+            renderProducts(data.data || []);
+        }
+        async function searchProducts() {
+            const keyword = document.getElementById('search-input').value;
+            if (!keyword) { loadProducts(); return; }
+            const res = await fetch('/api/product/search?keyword=' + encodeURIComponent(keyword), { headers: { 'Authorization': 'Bearer ' + token } });
+            const data = await res.json();
+            renderProducts(data.data || []);
+        }
+        function renderProducts(products) {
+            const grid = document.getElementById('product-grid');
+            if (products.length === 0) { grid.innerHTML = '<div class="empty">暂无商品</div>'; return; }
+            grid.innerHTML = products.map(p => `
+                <div class="product-card">
+                    <h3>${p.name}</h3>
+                    <div class="price">¥${p.price.toFixed(2)}</div>
+                    <div class="stock">库存: ${p.stock}</div>
+                    <button onclick="addToCart(${p.id})">加入购物车</button>
+                </div>
+            `).join('');
+        }
+        function addToCart(productId) { alert('已加入购物车（演示）'); }
+        loadProducts();
+    </script>
+</body>
+</html>

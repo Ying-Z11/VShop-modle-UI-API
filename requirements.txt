@@ -1,0 +1,33 @@
+# ============================================================
+# VShop-AutoTest 依赖清单
+# 技术栈：Python3 + Pytest + Requests + Playwright + MySQL + Loguru + Allure
+# ============================================================
+
+# ---- 核心测试框架 ----
+pytest>=8.0.0
+pytest-rerunfailures>=13.0        # 失败重跑
+pytest-xdist>=3.5.0               # 并行执行
+
+# ---- 接口自动化 ----
+requests>=2.31.0
+pyyaml>=6.0.1
+
+# ---- Web 自动化 ----
+playwright>=1.42.0
+
+# ---- 数据库 ----
+pymysql>=1.1.1
+
+# ---- 日志 ----
+loguru>=0.7.2
+
+# ---- 测试报告 ----
+allure-pytest>=2.13.5
+
+# ---- 工具库 ----
+pyjwt>=2.8.0                      # JWT 解析
+
+# ---- Mock 被测服务（FastAPI） ----
+fastapi>=0.110.0
+uvicorn[standard]>=0.27.0
+python-multipart>=0.0.7        # 文件上传接口（mock_server/routers/file.py）
