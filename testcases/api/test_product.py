@@ -92,6 +92,15 @@ class TestProductCRUD:
         biz = product_api.get_detail(pid)
         assert not biz.success, f"已删除的商品 {pid} 不应存在"
 
+##########____________________________
+    # def test_delete_product_all(self, logged_in, product_api):
+    #     """删除商品"""
+    #     for i in range(38,47):
+    #         biz = product_api.delete(i)
+    #         A.biz_success(biz)           # 删除动作本身应成功
+    #
+
+#_________________________________________________________--
 
 @pytest.mark.p1
 class TestProductSearch:

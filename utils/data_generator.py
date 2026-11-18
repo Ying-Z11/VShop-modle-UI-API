@@ -71,7 +71,7 @@ def random_email(prefix: str = "test") -> str:
     return f"{prefix}_{rand_str}@{domain}"  # → "test_a1b2@qq.com"
 
 
-def random_username(prefix: str = "user") -> str:
+def random_username(prefix: str = "") -> str:
     """
     生成随机用户名（总长度 ≤ 20，满足大多数系统的限制）
 
@@ -81,11 +81,19 @@ def random_username(prefix: str = "user") -> str:
     Example:
         random_username() → "user_a1b2c3"
     """
-    # 6 位 [a-z0-9] 随机串（62^6 ≈ 568 亿种组合）；前缀 "user_" 占 5 位，
+    # 6 位 [A-Za-z0-9] 随机组合；前缀 "user_" 占 5 位，
     # 加 6 位随机串共 11 位，即使调用方传入较长前缀也易控制在 20 字符内
-    rand_str = "".join(random.choices(string.ascii_lowercase + string.digits, k=6))
+    ex_l=20-len(prefix)-1
+    #最小长度为6(不传时），最大生成ex_l，range取不到ex_l，最大ex_l-1
+
+    l=random.choice(range(6,ex_l-1))
+    rand_str = "".join(random.choices(string.ascii_uppercase+string.ascii_lowercase + string.digits, k=l))
     return f"{prefix}_{rand_str}"
 
+def radom_username_len(len:int ) -> str:
+    """生成指定长度用户名"""
+    rand_str = "".join(random.choices(string.ascii_uppercase+string.ascii_lowercase + string.digits, k=len))
+    return f"{rand_str}"
 
 def random_chinese_name() -> str:
     """
@@ -124,6 +132,9 @@ def random_password(min_len: int = 8, max_len: int = 16) -> str:
     # 注意：不含特殊字符，所以能通过"至少含字母+数字"的强度校验，
     # 但不能通过"必须含符号"的校验，此类用例需另行处理
 
+def random_password_len(len:int) -> str:
+    chars = string.ascii_letters + string.digits
+    return "".join(random.choices(chars, k=len))
 
 def random_int(min_val: int = 0, max_val: int = 10000) -> int:
     """生成随机整数"""

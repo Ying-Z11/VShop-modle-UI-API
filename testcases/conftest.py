@@ -73,9 +73,9 @@ def file_api():
 # ================================================================
 # 登录 fixture（scope="class"：同 class 内共享 Token）
 # ================================================================
-
+####实际测试，可以考虑直接用管理员账号
 @pytest.fixture(scope="class")
-def logged_in(auth_api):
+def logged_in(auth_api,user_api):
     """
     注册新用户 → 登录 → 注入 Token
 
@@ -120,10 +120,14 @@ def logged_in(auth_api):
     # yield 之前的代码是 setup，yield 返回值交给测试方法；
     # yield 之后的代码是 teardown，类内所有用例跑完后执行
     yield user_info
-
+    #新增--------
+    #增加删除生成的随机用户
+    user_api.delete(biz.data["user_id"])
+    #-----------------------
     # teardown：清除 Token
     # 防止下一个测试类复用残留 Token 造成用例间状态污染
     client.clear_token()
+
 
 
 # ================================================================

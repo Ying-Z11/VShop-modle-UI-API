@@ -31,7 +31,8 @@
 - 数据库校验默认使用 SQLite（Python 内置，开箱即用）
 - （可选）MySQL 5.7+：切换 config 中 database.driver 即可
 - （可选）Allure CLI（HTML 报告生成）
-
+### 说明
+- vshop_mock.db 可删除（mock会自动生成新的）
 ### 安装
 
 ```bash

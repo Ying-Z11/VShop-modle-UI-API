@@ -1,15 +1,19 @@
 #!/usr/bin/env python
 """
 VShop-AutoTest 一键执行入口
-
+mock启动
+python -m uvicorn mock_server.app:app --host 127.0.0.1 --port 8000
 用法:
     python run.py                  # 默认：全量接口 + Web 测试
     python run.py --level smoke    # 仅冒烟测试（提测必跑）
     python run.py --level p0       # P0 核心功能
     python run.py --level all      # 全量测试
     python run.py --api            # 仅接口测试
+    python run.py --api --html     # 仅接口测试+生成报告
     python run.py --web            # 仅 Web 测试
     python run.py --html           # 生成 Allure HTML 报告
+    直接命令生成
+    allure generate ./reports/allure -o./reports/html --clean
     python run.py --clean          # 清理历史报告后执行
 
 环境变量:
@@ -106,6 +110,7 @@ def generate_allure_report():
 
     # 尝试使用 allure 命令行生成报告
     cmd = f"allure generate {allure_result} -o {allure_report} --clean"
+
     result = subprocess.run(cmd, shell=True, capture_output=True, text=True)
 
     if result.returncode == 0:

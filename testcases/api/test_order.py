@@ -28,7 +28,7 @@ class TestOrderCreate:
     优先级说明：p0 + smoke = 下单主链路，CI 必跑。
     金额计算与库存扣减是交易系统的核心正确性指标。
     """
-
+###########优化  商品能不能不创建，从数据库/查询列表中拿？创建的化数据每次都一样，数据库中会有同名商品
     def test_create_single_item_order(self, logged_in, product_api, order_api):
         """创建单品订单"""
         # 准备商品
@@ -62,7 +62,7 @@ class TestOrderCreate:
             },
             order_row,
         )
-
+#断言值只断言商品总价？和状态
     def test_create_multi_item_order(self, logged_in, product_api, order_api):
         """创建多品订单：验证总价 = 各商品价格 × 数量之和"""
         # 准备两个商品
@@ -104,6 +104,7 @@ class TestOrderQuery:
     P1 = 重要功能。重点验证数据隔离：
     每个用户只能看到自己的订单（user_id 过滤）。
     """
+    ###########优化  商品能不能不创建，从数据库/查询列表中拿？创建的化数据每次都一样，数据库中会有同名商品
 
     def test_order_list_my_orders(self, logged_in, product_api, order_api):
         """订单列表：只包含当前用户的订单"""

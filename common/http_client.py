@@ -52,7 +52,10 @@ class BizResponse:
         # 保证后续断言 biz.code == 0 能稳定失败而不是抛 AttributeError
         self.code = self._json.get("code", -1) if self._json else -1      # 无 JSON → -1
         self.message = self._json.get("message", "") if self._json else ""
-        self.data = self._json.get("data") if self._json else None
+        self.data = self._json.get("data",{}) if self._json else None
+
+        #异常 字段
+        self.detail = self._json.get("detail","") if self._json else None
 
     @property
     def success(self) -> bool:
@@ -63,6 +66,7 @@ class BizResponse:
     def raw(self) -> dict:
         """原始 JSON 字典"""
         return self._json or {}  # 解析失败时返回空字典而非 None，方便调用方继续 .get
+
 
     def __repr__(self):
         # 魔法方法：控制 print(biz) / pytest 失败信息中的显示形式，

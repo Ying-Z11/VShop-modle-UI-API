@@ -29,7 +29,7 @@ class AuthApi(BaseApi):
     # 路由前缀
     PREFIX = "/api/auth"
 
-    def register(self, username: str, password: str,
+    def register(self, username: str ="", password: str = "",
                  email: str = "", phone: str = "") -> BizResponse:
         """
         用户注册
@@ -50,6 +50,7 @@ class AuthApi(BaseApi):
             assert biz.success          # 注册成功 → code == 0
         """
         # 组装注册请求体；email/phone 未传时用空字符串占位，保持字段完整
+        #self.client--BaseApi初始化引用 client = HttpClient()
         return self.client.post(f"{self.PREFIX}/register", json={
             "username": username,
             "password": password,
@@ -101,7 +102,7 @@ class AuthApi(BaseApi):
             biz = auth.get_me()            # 再查询 → data 为当前用户信息
         """
         return self.client.get(f"{self.PREFIX}/me")
-
+#****????  提供了一个专门接口 生成过期token
     def get_expired_token(self, username: str) -> BizResponse:
         """
         获取一个已过期的 Token（测试异常场景用）
@@ -121,7 +122,7 @@ class AuthApi(BaseApi):
         # 用户名通过 URL 查询参数传递: GET /api/auth/expired_token?username=alice
         return self.client.get(f"{self.PREFIX}/expired_token", params={"username": username})
 
-    # ---- 便捷方法 ----
+    # ---- 便捷方法 ----登录并自动设置 Token 到全局 client
 
     def login_and_set_token(self, username: str, password: str) -> BizResponse:
         """

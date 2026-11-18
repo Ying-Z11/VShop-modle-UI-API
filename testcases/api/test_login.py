@@ -18,107 +18,196 @@ biz.data 是响应 JSON 的 data 字段。
 """
 
 import pytest
+import allure
 from common.assertion import Assertion as A
-from utils.data_generator import random_username, random_password
+from utils.data_generator import random_username, random_password,radom_username_len,random_password_len
+from data.data_load import load_test_data
+
+login_cases = load_test_data("login_data.yaml")
+
+register_cases = [c for c in login_cases if (c.get("priority") == "P0") and (c.get("module") == "register")]
+reg_login_cases = [c for c in login_cases if (c.get("priority") == "P0") and (c.get("module") == "register+login")]
+token_cases = [c for c in login_cases if (c.get("priority") == "P0") and (c.get("module") == "token")]
+token_expired_cases = [c for c in login_cases if (c.get("priority") != "P0") and (c.get("module") == "token+expired")]
+register_only_cases = [c for c in login_cases if (c.get("priority") != "P0") and (c.get("module") == "register")]
+login_only_cases = [c for c in login_cases if (c.get("priority") != "P0") and (c.get("module") == "login")]
 
 
 @pytest.mark.p0
 @pytest.mark.smoke
+@allure.epic("API自动化测试")
+@allure.feature("认证/登录模块")
 class TestRegisterAndLogin:
     """注册 + 登录核心流程（P0 冒烟测试）
 
     优先级说明：p0 = 最高优先级核心链路，smoke = 冒烟集，
     CI 中任何一次运行都必须包含这两个标记的用例。
     """
-
-    def test_register_success(self, auth_api):
+    # def test_register_manager(self, auth_api):
+    #     管理员注册
+    #     auth_api.register("Test", '123456')
+    #     assert 1
+    @allure.story("注册/登录正向测试")
+    @pytest.mark.parametrize(
+        "case",
+        register_cases,
+        ids=[c["title"] for c in register_cases],
+    )
+    def test_register_success(self, case,auth_api):
         """正常注册：用户名+密码+邮箱+手机号"""
-        # random_username("reg") 每次生成唯一用户名 → "reg_1712345678_3f2a"
-        biz = auth_api.register(
-            username=random_username("reg"),
-            password="Test1234",
-            email="reg@test.com",
-            phone="13800000001",
-        )
+
+    #------------------代码段重复，考虑如何复用----------------
+    #------------------和后面根据长度生成u\p 通过case.get("auto","")解决----------
+        allure.dynamic.title(case["title"])
+        allure.dynamic.description(case.get("description", ""))
+
+        req = case["request"]
+        exp=case["expected"]
+        #case['mark']:标记是否需要随机生成,用get()获取，并给初始值，否则会报错
+        if case.get('mark',0):
+            if case["auto"]["pre_u"]:
+                req["username"]=random_username(case["auto"]["pre_u"])
+            if case["auto"]["vai_p"]:
+                req["password"] = random_password()
+    # ------------------代码段重复，考虑如何复用----------------
+        biz = auth_api.register(req["username"],req["password"])
+
+        A.status_code(biz)                     #断言HTTP响应
         A.biz_success(biz)                     # 断言 code == 0，注册成功
-        A.field_exists(biz.data, "token")      # 注册成功应直接返回 token 键
-        # token 应该是非空字符串，且 user_id > 0
-        A.field_not_empty(biz.data, "token")   # token 不能是空串/None
-
-    def test_login_success(self, auth_api):
-        """正常登录：注册后立即登录"""
-        username = random_username("login")
-        password = "Test1234"
-
-        auth_api.register(username, password)   # 前置：先注册一个用户
-        biz = auth_api.login(username, password)  # 再用同一组凭据登录
-
-        A.biz_success(biz)
-        A.field_not_empty(biz.data, "token")      # 登录成功必须发 token
+        A.message_equal(biz.message, exp['message'])
+        A.token_valida(biz.data)                #断言token存在且为JWT格式
         A.field_type(biz.data, "user_id", int)  # user_id 应为整数，防止返回字符串或 None
 
-    def test_login_and_set_token(self, auth_api):
-        """login_and_set_token：登录后 Token 自动注入"""
-        username = random_username("settoken")
-        password = "Test1234"
+    @allure.story("注册/登录正向测试")
+    @pytest.mark.parametrize(
+        "case",
+        reg_login_cases,
+        ids=[c["title"] for c in reg_login_cases],
+    )
+    def test_login_success(self, case,auth_api):
+        """正常登录：注册后立即登录"""
+        allure.dynamic.title(case["title"])
+        allure.dynamic.description(case.get("description", ""))
 
-        auth_api.register(username, password)
+        req = case["request"]
+        exp=case["expected"]
+        #case['mark']:标记是否需要随机生成,用get()获取，并给初始值，否则会报错
+        if case.get('mark',0):
+            if case["auto"]["pre_u"]:
+                req["username"]=random_username(case["auto"]["pre_u"])
+            if case["auto"]["vai_p"]:
+                req["password"] = random_password()
+
+        biz0 = auth_api.register(req["username"],req["password"])
+        #确保注册成功
+        A.status_code(biz0)                     #断言HTTP响应
+        A.biz_success(biz0)
+        # 再用同一组凭据登录
+        biz = auth_api.login(req["username"],req["password"])
+
+        A.status_code(biz)                     #断言HTTP响应
+        A.biz_success(biz)
+        A.message_equal(biz.message, exp['message'])
+        A.token_valida(biz.data)                #断言token存在且为JWT格式
+        A.field_type(biz.data, "user_id", int)  # user_id 应为整数，防止返回字符串或 None
+
+    @allure.story("Token测试")
+    @pytest.mark.parametrize(
+        "case",
+        token_cases,
+        ids=[c["title"] for c in token_cases],
+    )
+    def test_login_and_set_token(self, case,auth_api):
+        """login_and_set_token：登录后 Token 自动注入"""
+        allure.dynamic.title(case["title"])
+        allure.dynamic.description(case.get("description", ""))
+
+        req = case["request"]
+        exp=case["expected"]
+        if case.get('mark',0):
+            if case["auto"]["pre_u"]:
+                req["username"]=random_username(case["auto"]["pre_u"])
+            if case["auto"]["vai_p"]:
+                req["password"] = random_password()
+
+        biz0 = auth_api.register(req["username"],req["password"])
+        A.status_code(biz0)                     #断言HTTP响应
+        A.biz_success(biz0)
         # login_and_set_token 与 login 的区别：成功后自动把 Token
         # 写进全局 client，后续请求无需手动带 Token
-        biz = auth_api.login_and_set_token(username, password)
-
+        biz = auth_api.login_and_set_token(req["username"],req["password"])
+        A.status_code(biz)
         A.biz_success(biz)
         # 登录后可以直接访问受保护接口
         # 这是验证"Token 注入生效"的关键：get_me 需要有效 Token，
         # 若注入失败会因未授权而失败
         biz_me = auth_api.get_me()
+        A.status_code(biz_me)
         A.biz_success(biz_me)
-        A.field_equal(biz_me.data, "username", username)  # /me 应返回登录者自己的用户名
+        A.field_equal(biz_me.data, "username", req["username"])  # /me 应返回登录者自己的用户名
 
 
 @pytest.mark.p1
+@allure.epic("API自动化测试")
+@allure.feature("认证/登录模块")
 class TestLoginAbnormal:
-    """登录异常场景（P1）
+    """边界值+注册登录异常场景（P1）
 
     P1 = 重要但非冒烟。异常场景验证服务端校验逻辑：
     非法请求应失败且不产生副作用。
     """
 
-    def test_duplicate_register(self, auth_api):
-        """重复注册：同一用户名注册两次"""
-        username = random_username("dup")
+    @allure.story("数据驱动-边界值+异常注册测试")
+    @pytest.mark.parametrize(
+        "case",
+        register_only_cases,
+        ids=[c["title"] for c in register_only_cases],
+    )
+    def test_false_register(self, case,auth_api):
+        """注册异常情况"""
+        allure.dynamic.title(case["title"])
+        allure.dynamic.description(case.get("description", ""))
+        req = case["request"]
+        exp=case["expected"]
+        #case['mark']:标记是否需要随机生成,用get()获取，并给初始值，否则会报错
+        if case.get('mark',0):
+            if case["auto"]["len_u"]:
+                req["username"]=radom_username_len(case["auto"]["len_u"])
+            if case["auto"]["len_p"]:
+                req["password"] = random_password_len(case["auto"]["len_p"])
 
-        # 第一次注册成功
-        biz1 = auth_api.register(username, "Test1234")
-        A.biz_success(biz1)
+        biz = auth_api.register(req["username"],req["password"])
 
-        # 第二次注册失败（Mock 服务返回 400）
-        # 注意密码换成 "Test5678"：证明失败原因是用户名已存在，
-        # 而不是两次请求完全相同被缓存
-        biz2 = auth_api.register(username, "Test5678")
-        # Mock 服务失败时 HTTP 400 → requests 会抛异常
-        # 所以这里用 HTTP 状态码断言
-        # 此处不能用 A.biz_success（它断言成功），只能断言 biz2.success 为 False
-        assert not biz2.success
+        A.status_code(biz,exp["http_status"])  # 断言HTTP响应
+        if biz.message:
+            A.message_equal(biz.message,exp["message"])
+        if biz.detail:
+            A.detail_equal(biz.detail, exp["detail"])
 
-    def test_wrong_password(self, auth_api):
-        """错误密码登录"""
-        username = random_username("wrongpass")
-        auth_api.register(username, "CorrectPass1")  # 前置：注册，密码正确
 
+    @allure.story("数据驱动-异常登录测试")
+    @pytest.mark.parametrize(
+        "case",
+        login_only_cases,
+        ids=[c["title"] for c in login_only_cases],
+    )
+    def test_false_login(self, case,auth_api):
+        """登录异常情况测试"""
+
+        allure.dynamic.title(case["title"])
+        allure.dynamic.description(case.get("description", ""))
+        req = case["request"]
+        exp=case["expected"]
         # 错误密码登录（Mock 返回 400）
         # 用户名存在但密码错误 → 仍应拒绝，防止暴力破解
-        biz = auth_api.login(username, "WrongPassword")
-        assert not biz.success
-
-    def test_nonexistent_user(self, auth_api):
-        """不存在的用户登录"""
-        # 用户名从未注册过，任意密码都应拒绝登录
-        biz = auth_api.login("nonexistent_user_99999", "any_password")
-        assert not biz.success
-
+        biz = auth_api.login(req["username"],req["password"])
+        A.status_code(biz,exp["http_status"])  # 断言HTTP响应
+        A.detail_equal(biz.detail, exp["detail"])
 
 @pytest.mark.p1
+@allure.epic("API自动化测试")
+@allure.feature("认证/登录模块")
+@allure.story("Token测试")
 class TestTokenExpired:
     """Token 过期场景（P1）
 
@@ -126,16 +215,37 @@ class TestTokenExpired:
     过期 Token 访问 /me 应被 401 拒绝，而不是返回用户数据。
     """
 
-    def test_expired_token_access(self, auth_api):
+    @pytest.mark.parametrize(
+        "case",
+        token_expired_cases,
+        ids=[c["title"] for c in token_expired_cases],
+    )
+    def test_expired_token_access(self, case,auth_api):
         """使用过期 Token 访问受保护接口"""
-        username = random_username("expired")
-        auth_api.register(username, "Test1234")   # 前置：注册一个有效用户
+        allure.dynamic.title(case["title"])
+        allure.dynamic.description(case.get("description", ""))
 
-        # 获取过期 Token
-        # Mock 服务提供专门的接口生成一个"已过期"的 Token，用于测试 401 分支
-        biz = auth_api.get_expired_token(username)
-        A.biz_success(biz)
-        expired_token = biz.data["token"]
+        exp = case["expected"]
+        if case.get("request",0):
+            req = case["request"]
+            if case.get('mark',0):
+                if case["auto"]["pre_u"]:
+                    req["username"]=random_username(case["auto"]["pre_u"])
+                if case["auto"]["vai_p"]:
+                    req["password"] = random_password()
+
+            biz0 = auth_api.register(req["username"],req["password"])
+            A.status_code(biz0)                     #断言HTTP响应
+            A.biz_success(biz0)
+
+            # 获取过期 Token
+            # Mock 服务提供专门的接口生成一个"已过期"的 Token，用于测试 401 分支
+            biz = auth_api.get_expired_token(req["username"])
+            A.status_code(biz)
+            A.biz_success(biz)
+            expired_token = biz.data["token"]
+        else:
+            expired_token = case["expired_token"]
 
         # 设置过期 Token 后访问受保护接口
         # 直接操作全局 client，把过期 Token 强行注入后续请求
@@ -147,7 +257,8 @@ class TestTokenExpired:
         # Mock 服务对过期 Token 返回 401（HTTP 异常），所以 biz_me 的 success 为 False
         # 断言"两个条件至少一个成立"：业务码非 0，或 HTTP 非 200，
         # 只要任一为真即说明请求被拒，防止过期 Token 通过校验
-        assert biz_me.code != 0 or biz_me.status_code != 200
+        A.status_code(biz_me,exp["http_status"])  # 断言HTTP响应
+        A.detail_equal(biz_me.detail, exp["detail"])
 
         # teardown：清掉过期 Token，避免污染同一进程内后续用例
         client.clear_token()

@@ -7,6 +7,7 @@
 api:
   base_url: "http://127.0.0.1:8000"
   timeout: 30          # 请求超时（秒）
+  #全部导入？url
 
 # ---- 数据库（默认 SQLite 开箱即用；切换 MySQL 只需改 driver）----
 database:

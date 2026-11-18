@@ -63,8 +63,8 @@ class Assertion:
             f"HTTP 状态码不匹配\n"
             f"  期望: {expected}\n"
             f"  实际: {actual}\n"
-            f"  URL:  {response.request.method} {response.request.url}\n"
-            f"  响应体: {response.text[:500]}"
+            # f"  URL:  {response.request.method} {response.request.url}\n"
+            # f"  响应体: {response.text[:500]}"
         )
         log.debug("✅ HTTP 状态码断言通过 | {}", actual)
 
@@ -127,6 +127,49 @@ class Assertion:
         # name 参数让失败消息指明是"哪个值"为 None（如 name="订单ID"）
         assert value is not None, f"{name} 为 None，期望为非 None 值"
         log.debug("✅ not_none 断言通过 | {}", name)
+#—————————————————————————————##############—————————————————————————————————————
+    @staticmethod
+    def detail_equal(detail: Any, expected_detail: Any) -> None:
+        """
+        断言业务
+
+        Args:
+            detail:  str or list
+            expected_detail: 期望的业务
+
+        Raises:
+            AssertionError: code 不匹配
+
+        """
+        actual = detail
+        if isinstance(actual, str):
+            assert actual == expected_detail, (
+                f"业务 detail 不匹配\n"
+                f"  期望: {expected_detail}\n"
+                f"  实际: {actual}\n"
+            )
+            log.debug("✅ 业务 detail 断言通过 | {}", actual)
+        else:
+            actual = detail[0]
+            s=[]
+            for k, v in expected_detail.items():
+                if k not in actual or v != actual[k]:
+                    s.append(1)
+            assert not s, (
+                f"业务 detail 不包含期望子串\n"
+                f"  期望: {expected_detail}\n"
+                f"  实际: {actual}\n"
+            )
+            log.debug("✅ 业务 detail 断言通过 | {}", actual)
+
+    @staticmethod
+    def message_equal(message,expected_message):
+        assert message == expected_message, (
+                f"业务 message 不匹配\n"
+                f"  期望: {expected_message}\n"
+                f"  实际: {message}\n")
+
+#———————————————————————————————################—————————————————————————————————————————-
 
     @staticmethod
     def field_exists(data: dict, field: str) -> None:
@@ -290,6 +333,14 @@ class Assertion:
         )
         log.debug("✅ 字段类型断言通过 | {} is {}", field, expected_type.__name__)
 
+    @staticmethod
+    def token_valida(data:dict):
+        """判断token存在在，且是标准 JWT 三段式"""
+        Assertion.field_exists(data, 'token')
+        token = data['token']
+        segments = token.split(".")
+        assert len(segments) == 3, f"accessToken 不是标准 JWT 三段式: {token[:50]}..."
+
     # ================================================================
     # 第四层：列表/集合断言
     # ================================================================
@@ -395,7 +446,7 @@ class Assertion:
         Args:
             api_data:      接口返回的 data 字段
             db_record:     数据库查询的单行记录 (dict)
-            field_mapping: 字段映射 {"api_field": "db_column", ...}，
+            field_mapping: 字段映射 {"api_field": "db_column", ...}，api-key与数据库中列名不同时
                           不传则直接按相同字段名对比
 
         Raises:
@@ -450,7 +501,7 @@ class Assertion:
 
 
 # ================================================================
-# 辅助函数
+# 辅助函数  处理数据库中数据类型不同问题（便于对比）
 # ================================================================
 
 def _normalize(value: Any) -> Any:
@@ -465,6 +516,7 @@ def _normalize(value: Any) -> Any:
     # Decimal → float
     # 用 to_eng_string 判定而非 isinstance(value, Decimal)：
     # 可以顺便覆盖其他"有该方法的数值类对象"，且避免显式 import decimal
+    #to_eng_string 是 Decimal 对象的方法
     if hasattr(value, "to_eng_string"):
         return float(value)
     # bool 必须在 int 之前判断（bool 是 int 的子类）

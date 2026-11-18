@@ -11,12 +11,15 @@
 user_api 提供用户接口封装；二者以参数形式注入测试方法。
 biz 对象约定：biz.success = HTTP 200 且 code == 0，biz.data 为响应 data。
 """
-
+import allure
 import pytest
 from common.assertion import Assertion as A
+from utils.data_generator import random_username, random_password,random_mobile,random_email
 
 
 @pytest.mark.p2
+@allure.epic("API自动化测试")
+@allure.feature("用户信息查询更新删除模块")
 class TestUserCRUD:
     """用户 CRUD 操作
 
@@ -40,8 +43,8 @@ class TestUserCRUD:
 
     def test_update_user_info(self, logged_in, user_api):
         """更新用户邮箱和手机号"""
-        new_email = "updated_by_test@example.com"
-        new_phone = "13900000001"
+        new_email = random_email('update')
+        new_phone = random_mobile()
 
         # 传入 logged_in["user_id"]：更新的是"当前登录用户自己"，
         # Token 由 fixture 注入，服务端据此鉴权
@@ -69,6 +72,8 @@ class TestUserCRUD:
 
 
 @pytest.mark.p2
+@allure.epic("API自动化测试")
+@allure.feature("用户信息查询更新删除模块")
 class TestUserDelete:
     """用户删除"""
 
@@ -96,7 +101,14 @@ class TestUserDelete:
         # 删除用户
         biz = user_api.delete(user_id)
         A.biz_success(biz)                  # 删除自身应成功（code == 0）
-
         # 再次查询（需要切换回之前的管理员视角——这里用相同用户删除自己后，再次查询应该失败或列表变化）
         # 注意：Mock 服务当前不支持权限区分，删除后 Token 仍然有效但用户已不存在
         # 真实项目中这里用 admin Token 查询
+
+        auth_api.login_and_set_token("Test", '123456')
+        biz_list1 = user_api.get_list()
+
+        ids_after = {u["id"] for u in biz_list1.data}
+        assert user_id not in ids_after
+
+
