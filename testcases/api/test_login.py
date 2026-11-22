@@ -46,10 +46,10 @@ class TestRegisterAndLogin:
     优先级说明：p0 = 最高优先级核心链路，smoke = 冒烟集，
     CI 中任何一次运行都必须包含这两个标记的用例。
     """
-    # def test_register_manager(self, auth_api):
-    #     #管理员注册
-    #     auth_api.register("Test", '123456')
-    #     assert 1
+    def test_register_manager(self, auth_api):
+        #管理员注册
+        auth_api.register("Test", '123456')
+        assert 1
 
     #可以写个函数在assertion里面，判断excepted里面有什么直接判断什么
     # def assert_excepted(self):
