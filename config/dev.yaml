@@ -52,7 +52,7 @@ retry:
 # ---- Web 自动化 ----
 web:
   browser: "chromium"   # chromium | firefox | webkit
-  headless: false        # 无头模式（CI/调试切换）
+  headless: true        # 无头模式（CI/调试切换）false
   viewport_width: 1440  #适配本机分辨率
   viewport_height: 900
   slow_mo: 300          # 操作间隔（毫秒），便于观察

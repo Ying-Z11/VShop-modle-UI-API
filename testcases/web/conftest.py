@@ -65,8 +65,13 @@ def browser():
     # getattr(pw, "chromium") 等价于 pw.chromium，即根据配置字符串动态取出浏览器类型对象
     browser_launcher = getattr(pw, browser_type)
     # 真正启动浏览器进程
+    #本机浏览器
+    # browser_instance = browser_launcher.launch(
+    #     channel="chrome",
+    #     headless=headless,
+    #     slow_mo=slow_mo,
+    # )
     browser_instance = browser_launcher.launch(
-        channel="chrome",
         headless=headless,
         slow_mo=slow_mo,
     )

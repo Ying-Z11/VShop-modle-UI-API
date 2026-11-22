@@ -55,4 +55,3 @@ mock_server/uploads/*
 
 # Jupyter
 .ipynb_checkpoints/
-.github
