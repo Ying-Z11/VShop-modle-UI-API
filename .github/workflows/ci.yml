@@ -71,7 +71,7 @@ jobs:
       # 矩阵：把下面这份 job 定义展开成 3 个并行 job，
       # 每个 job 里的 matrix.python-version 取不同值
       matrix:
-        python-version: ["3.10", "3.11", "3.12"]
+        python-version: ["3.15", "3.14", "3.13"]
 
     # steps：按顺序执行。某一步以非 0 退出码结束 → 该 step 失败，
     # 后续 step 默认跳过（除非用 if: always()/failure() 显式执行）
