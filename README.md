@@ -18,7 +18,7 @@
 |---|---|
 | **被测系统** | VShop Mock 电商服务（FastAPI + SQLite 持久化，另含 3 个 HTML 页面） |
 | **接口用例** | **55 条**，覆盖认证 / 用户 / 商品 / 订单 / 文件 5 个模块 |
-| **Web 用例** | 14 条，POM 模式（需 Playwright + 本机 Chrome） |
+| **Web 用例** | 14 条，POM 模式（需 Playwright + chromium） |
 | **分级执行** | smoke 11 / P0 11 / P1 36 / P2 9（标记可叠加，如 1 条同时标 P1、P2） |
 | **断言能力** | 19 个断言方法，覆盖 HTTP / 业务码 / 字段 / 列表 / Schema / DB |
 | **执行耗时** | 接口全量约 2~3 秒（本机实测） |
@@ -34,7 +34,7 @@
 - **SQLite**：Python 内置，默认数据库，开箱即用
 - 可选：**MySQL 5.7+**（改 `config/*.yaml` 的 `database.driver`）
 - 可选：**Allure CLI 2.13+**（生成 HTML 报告）
-- 可选：**Playwright + 本机 Chrome**（仅 Web 用例需要）
+- 可选：**Playwright + chromium**（仅 Web 用例需要）
 
 ### 2. 安装依赖
 
@@ -45,12 +45,8 @@ pip install -r requirements.txt
 Web 用例额外需要浏览器（接口测试可跳过）：
 
 ```bash
-# 方式一：本机已装 Chrome（conftest 里 channel="chrome"）
-# 无需额外安装浏览器
-
-# 方式二：用 Playwright 自带 chromium
+# conftest 里用的是 Playwright 自带的 chromium（未指定 channel），装一次即可
 python -m playwright install chromium
-# 并把 testcases/web/conftest.py 中 launch(channel="chrome") 的 channel 去掉
 ```
 
 ### 3. 启动 Mock 服务
@@ -195,7 +191,7 @@ vshop-autotest/
 ├── scripts/
 │   └── clean_reports.py          # 清理 Allure、截图、日志、pytest 缓存
 │
-├── .github/workflows/ci.yml      # GitHub Actions（矩阵 3.10~3.12，起 Mock 后跑 smoke + all）
+├── .github/workflows/ci.yml      # GitHub Actions（矩阵 3.10~3.12；push/PR 自动跑，也支持网页手动触发并选 level / 是否含 Web）
 │
 ├── logs/                         # 运行日志（test_run.log）
 └── reports/
@@ -414,13 +410,42 @@ python scripts/clean_reports.py
 
 ---
 
+## 🔁 持续集成（GitHub Actions）
+
+`.github/workflows/ci.yml` 定义了一个工作流，跑在 Ubuntu 上，矩阵为 Python 3.10 / 3.11 / 3.12（3 个并行 job）：
+
+1. 检出代码 → 安装 Python（带 pip 缓存）→ 装依赖 + `playwright install --with-deps chromium`
+2. 后台启动 Mock 服务，轮询 `/` 最多 30 秒，未就绪则打印服务日志并让该步失败
+3. 先跑 `--level smoke` 做快速失败，再按级别跑全量
+4. 失败时上传 `logs/mock_server.log`；无论成败都上传 `reports/allure/`（artifact 名带 Python 版本，避免矩阵覆盖）
+
+**触发方式**
+
+| 方式 | 说明 |
+|---|---|
+| push | 推送到 `main` / `master`（见 `on.push.branches`） |
+| pull_request | 任意 PR |
+| 手动 | 仓库 → **Actions** → 左侧 **CI** → 右侧 **Run workflow**，选分支后点运行 |
+
+手动运行有两个参数（`workflow_dispatch.inputs`）：
+
+| 参数 | 取值 | 默认 | 效果 |
+|---|---|---|---|
+| `level` | `smoke` / `p0` / `p1` / `p2` / `all` | `all` | 传给 `run.py --level`；选 `smoke` 时跳过预检、只跑一次 |
+| `include_web` | `yes` / `no` | `yes` | `no` 时加 `--api`，只跑接口用例 |
+
+push / PR 触发时这两个 `inputs` 为空，脚本通过 `${{ inputs.level || 'all' }}` 回落到默认值，行为与手动选 `all` + `yes` 一致。
+
+> 工作流文件必须存在于**默认分支**，网页上的 Run workflow 按钮才会出现。下载 Allure artifact 后本地执行 `allure generate <目录> -o report --clean` 查看报告。
+
+---
+
 ## ❗ 已知限制 / 注意事项
 
 - 接口用例依赖 Mock 服务已启动；服务未起时所有请求报连接错误
-- Web 用例依赖 Playwright 与本机 Chrome（`channel="chrome"`），接口环境未安装时请加 `--api`
+- Web 用例依赖 Playwright 与 chromium（`python -m playwright install chromium`），且配置需 `web.headless: true`；只跑接口时加 `--api`
 - `config/prod.yaml` 不在仓库中（被 `.gitignore` 忽略），需要时自行创建
 - `testdata/user_data.yaml` 为预留数据，当前未接入用例
-- `.gitignore` 中包含 `.github`，因此 `ci.yml` 目前不会在 GitHub 上自动触发；需要时删掉该忽略项
 - `mock_server/vshop_mock.db` 可安全删除，服务下次启动会自动重建表结构
 
 ---

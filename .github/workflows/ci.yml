@@ -6,19 +6,20 @@
 #   on    —— 触发器：什么事件、什么分支会运行
 #   jobs  —— 一个工作流可包含多个 job；每个 job 在独立虚拟机上按 steps 顺序执行
 #
-# 本文件的执行链路：
-#   push / PR
-#     → 展开 3 个 Python 版本的并行 job
+# 本文件的执行链路（三种触发方式：push / PR / Actions 页手动点 Run workflow，
+# 走的是同一套 job，只是手动运行多了两个参数）：
+#   push / PR / 手动
+#     → 展开 3 个 Python 版本的并行 job（矩阵）
 #     → 检出代码 → 装依赖 → 后台启动 Mock → 轮询等就绪
-#     → 先跑 smoke（快速失败），再跑全量
+#     → 先跑 smoke 预检（快速失败）→ 再按 level 跑目标级别
 #     → 失败传 Mock 日志，始终传 Allure 结果
 #
-# ⚠ 两个注意点（不影响语法，但影响实际效果）：
-#   1. 仓库 .gitignore 里有 `.github`，本文件不会被提交，GitHub 上不会触发；
-#      要启用 CI，先从 .gitignore 删掉 `.github` 再提交本文件。
-#   2. 下面 Playwright 装的是 chromium，但 testcases/web/conftest.py 用的是
-#      channel="chrome"（需要本机 Chrome）。想让 Web 用例在 CI 通过，
-#      要么改成 `playwright install chrome`，要么把代码里的 channel 去掉。
+# 手动触发时可填两个参数（push / PR 不传参，自动回落到 all + yes）：
+#   level        执行级别：smoke / p0 / p1 / p2 / all
+#   include_web  是否包含 Web 用例：yes / no
+#
+# 前提：Web 用例在 CI 上跑需要「无头 + Playwright chromium」，
+# 即 config/dev.yaml 里 web.browser=chromium、web.headless=true（当前已是）。
 # ============================================================
 
 # 工作流名称（可随意改，仅用于展示）
@@ -30,6 +31,27 @@ on:
     # 只有推送到 main / master 才触发。
     branches: [main, master]
   pull_request:          # 任意 PR（包括 fork 提交的 PR）都会触发
+
+  # workflow_dispatch：开启「手动触发」。
+  # 加上它之后，仓库 → Actions 标签页 → 左侧选本工作流 → 右侧出现
+  # 「Run workflow」按钮，可选分支、填参数后手动点一下就开始跑，不用等 push/PR。
+  # 前提：本文件必须在默认分支（main/master）上存在，按钮才会出现。
+  workflow_dispatch:
+    # inputs：手动运行前弹出的表单参数，读取方式 ${{ inputs.参数名 }}
+    inputs:
+      level:
+        description: "执行级别（对应 run.py --level）"
+        type: choice            # choice = 下拉框，只能选 options 里的值
+        default: all
+        options: [smoke, p0, p1, p2, all]
+      include_web:
+        description: "是否包含 Web 用例"
+        type: choice
+        # 这里刻意用字符串 yes/no 而不是 type: boolean：
+        # 布尔输入在 push/PR（无输入值）时是空值，配合表达式做默认值容易踩
+        # true/false/null 互相类型转换的坑；字符串判断更直白。
+        default: "yes"
+        options: ["yes", "no"]
 
 # jobs：一个或多个 job 的集合；job 之间默认并行
 jobs:
@@ -75,6 +97,12 @@ jobs:
 
       # ④ 后台启动 Mock 服务 → 轮询等待就绪 → 执行测试
       - name: 启动 Mock 服务并运行测试
+        # env：把工作流参数转成 shell 变量，run 脚本里直接用 $LEVEL / $INCLUDE_WEB。
+        # inputs.* 只在手动触发时有值；push / PR 时为空字符串，
+        # 所以用 || 回落到默认值 —— 非手动运行的行为与加参数之前完全一致。
+        env:
+          LEVEL: ${{ inputs.level || 'all' }}
+          INCLUDE_WEB: ${{ inputs.include_web || 'yes' }}
         run: |
           # nohup + 行尾 & ：把 uvicorn 放到后台，避免阻塞后面的命令；
           # > logs/mock_server.log 2>&1 ：stdout 和 stderr 都写入日志文件，
@@ -108,12 +136,29 @@ jobs:
               raise SystemExit(1)
           EOF
 
-          # 先跑冒烟：核心链路失败就没必要跑全量，节省 CI 时间（快速失败）
-          python run.py --level smoke
+          # 把「级别 + 是否含 Web」统一收进一个函数，避免两处重复写 if：
+          #   --api → 只跑 testcases/api；不带 → api + web 都跑
+          run_tests() {
+            local lv="$1"
+            if [ "$INCLUDE_WEB" = "yes" ]; then
+              python run.py --level "$lv"
+            else
+              python run.py --api --level "$lv"
+            fi
+          }
 
-          # 再跑全量（接口 + Web）；run.py 内部会 sys.exit(pytest 退出码)，
-          # 非 0 会让本 step 失败 → job 失败 → 触发下一步的 if: failure()
-          python run.py --level all
+          # 先打印本次实际生效的参数，方便在日志里确认手动填的值有没有传到
+          echo "执行参数: LEVEL=$LEVEL INCLUDE_WEB=$INCLUDE_WEB"
+
+          # 快速失败：目标级别不是 smoke 时，先独立跑一遍冒烟（核心链路挂了不必跑全量）；
+          # 手动选的正好是 smoke 就跳过预检，避免同一批用例跑两次
+          if [ "$LEVEL" != "smoke" ]; then
+            run_tests smoke
+          fi
+
+          # 再按选择的级别执行；run.py 内部会 sys.exit(pytest 退出码)，
+          # 非 0 会让本 step 失败 → job 失败 → 触发后面 if: failure() 的上传步骤
+          run_tests "$LEVEL"
 
       # ⑤ 仅当之前有步骤失败时上传 Mock 日志（if: failure()）
       - name: 上传 Mock 服务日志
