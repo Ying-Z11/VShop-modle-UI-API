@@ -1,8 +1,6 @@
 name: CI
-
 on:
   push:
-
     branches: [main, master]
   pull_request:
 
@@ -18,6 +16,10 @@ on:
         type: choice
         default: "yes"
         options: ["yes", "no"]
+
+  schedule:
+    # Cron 格式：分 时 日 月 星期  时区为 UTC（北京时间 = UTC+8，需换算）
+    - cron: '0 12 * * *'       # 每天 UTC 12:00（即北京时间 202:00）执行一次
 
 
 jobs:
