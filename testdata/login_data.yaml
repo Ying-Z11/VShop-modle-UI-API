@@ -44,7 +44,7 @@
     message: "登录成功"
 
 - title: "token注入后访问其他页面"
-  description: "登录后 Token 自动注入,访问其他页面"
+  description: "登录后 Token 自动注入,访问其他页面-me"
   module: "token"
   priority: "P0"
   tags: ["smoke"]
@@ -58,7 +58,6 @@
   expected:
     http_status: 200
     code: 0
-    message: "登录成功"
 
 - title: "Token过期测试"
   description: "使用过期 Token,访问受保护接口"

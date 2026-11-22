@@ -20,6 +20,8 @@
 import sys
 import os
 import pytest
+from common.logger import log
+
 
 # ===== 将项目根目录加入 Python 搜索路径 =====
 # __file__ 是 conftest.py 自身路径；abspath 把它转成绝对路径，dirname 取到项目根目录。
@@ -51,10 +53,14 @@ def pytest_configure(config):
             "retention": settings.get("log.retention", "7 days"),  # 旧日志保留 7 天
             "format": settings.get("log.format"),                # None → logger 内部用默认格式
             "file": settings.get("log.file", "logs/test_run.log"),  # 日志文件相对 CWD
+            "stderr_level": settings.get("log.stderr_level", "INFO")
         }
     }
-    # _log_manager 是单例；init_from_config 内部有 _initialized 防重入，多次调用无副作用
+    # _log_manager 是单例；init_from_config 会先 remove 再重新 add，重复调用无副作用
+    # （模块导入时 init_default 已接管过 loguru，这里把它升级成"控制台 + 文件"配置）
     _log_manager.init_from_config(log_cfg)
+
+    log.info(f"配置环境: {os.environ.get('TEST_ENV', 'dev')} | Base URL: {settings.get('api.base_url')} ===")
 
     # ---- Allure 环境信息 ----
     # 挂在 config 对象上的自定义属性，供 pytest_sessionfinish 读取使用；

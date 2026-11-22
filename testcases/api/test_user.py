@@ -15,6 +15,8 @@ import allure
 import pytest
 from common.assertion import Assertion as A
 from utils.data_generator import random_username, random_password,random_mobile,random_email
+from common.db_utils import db
+from config.settings import admin_user
 
 
 @pytest.mark.p2
@@ -27,20 +29,25 @@ class TestUserCRUD:
     在完整回归中执行，不属于冒烟集。
     """
 
-    def test_get_user_list(self, logged_in, user_api):
+    @allure.story("管理员获取用户列表")
+    @allure.title("管理员正常获取用户列表")
+    def test_expired_get_user_list(self, admin_user_api):
         """获取用户列表：应该包含当前登录用户"""
-        # logged_in 依赖已就绪：Token 已注入 client，user_api.get_list() 可直接调用
-        biz = user_api.get_list()
+        # admin_user_api 依赖已就绪：Token 已注入 client，admin_user_api.get_list() 可直接调用
+        biz = admin_user_api.get_list()
         A.biz_success(biz)            # code == 0
         A.list_not_empty(biz.data)    # 列表不能为空（至少有当前用户自己）
 
         # 验证列表中包含当前用户
         # 把每条记录的 username 抽出来组成新列表，再判断当前用户是否在其中
         usernames = [u["username"] for u in biz.data]
-        assert logged_in["username"] in usernames, (
-            f"用户列表未包含当前用户 {logged_in['username']}"
+        assert admin_user in usernames, (
+            f"用户列表未包含当前用户 {admin_user}"
         )
 
+
+    @allure.story("更新用户信息")
+    @allure.title("更新已存在用户邮箱和手机号")
     def test_update_user_info(self, logged_in, user_api):
         """更新用户邮箱和手机号"""
         new_email = random_email('update')
@@ -61,6 +68,8 @@ class TestUserCRUD:
         biz_me = auth.get_me()
         A.field_equal(biz_me.data, "email", new_email)
 
+    @allure.story("更新用户信息")
+    @allure.title("更新不存在的用户")
     def test_update_nonexistent_user(self, user_api):
         """更新不存在的用户：应返回失败
 
@@ -74,20 +83,23 @@ class TestUserCRUD:
 @pytest.mark.p2
 @allure.epic("API自动化测试")
 @allure.feature("用户信息查询更新删除模块")
+@allure.story("普通用户操作")
 class TestUserDelete:
     """用户删除"""
 
-    def test_delete_user(self, auth_api, user_api):
-        """删除一个用户后，列表中不再包含该用户
+    @allure.title("删除存在的用户/用户自己注销")
+    def test_delete_user(self, auth_api, user_api,admin_user_api):
+        """管理员删除一个用户后，列表中不再包含该用户
 
-        本用例不使用 logged_in fixture：因为它需要
-        "注册→以该用户身份登录→删除自己"的独立流程。
+        身份说明：
+        - 注册接口无需 Token，用 auth_api（全局 client）即可；
+        - 查询列表、删除用户统一走 admin_user_api（绑定独立的 admin_client），
+          不再用 login_and_set_token("Test", ...) 把管理员 Token 写进全局 client。
         """
-        from utils.data_generator import random_username
-
-        # 创建一个新用户
+        # 创建一个新用户（用户名随机，避免 --reruns 重跑时撞"用户名已存在"）
         username = random_username("delete")
         biz = auth_api.register(username, "Test1234")
+        A.biz_success(biz)
         user_id = biz.data["user_id"]       # 注册返回体里带 user_id，直接取用
 
         # 先确认在列表中
@@ -98,17 +110,22 @@ class TestUserDelete:
         ids_before = {u["id"] for u in biz_list.data}
         assert user_id in ids_before        # 删除前必须存在，否则删除用例失去意义
 
-        # 删除用户
+        # 2) 注销
         biz = user_api.delete(user_id)
         A.biz_success(biz)                  # 删除自身应成功（code == 0）
-        # 再次查询（需要切换回之前的管理员视角——这里用相同用户删除自己后，再次查询应该失败或列表变化）
-        # 注意：Mock 服务当前不支持权限区分，删除后 Token 仍然有效但用户已不存在
-        # 真实项目中这里用 admin Token 查询
+        user_api.clear_token()              #清token避免全局污染
 
-        auth_api.login_and_set_token("Test", '123456')
-        biz_list1 = user_api.get_list()
+        # 3) 管理员再查列表：删除后不应再出现
+        biz_list = admin_user_api.get_list()
+        A.biz_success(biz_list)
+        ids_after = {u["id"] for u in biz_list.data}
+        assert user_id not in ids_after, f"用户 {user_id} 删除后仍出现在列表中"
 
-        ids_after = {u["id"] for u in biz_list1.data}
-        assert user_id not in ids_after
+        # 数据库一致性校验：users 表中不应再有该记录
+        user_row = db.execute_query(
+            "SELECT id FROM users WHERE id = %s",
+            (user_id,),
+        )
+        assert not user_row
 
 

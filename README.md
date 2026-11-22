@@ -1,163 +1,207 @@
-# VShop-AutoTest — 企业级电商自动化测试框架
+# VShop-AutoTest
 
-[![Python](https://img.shields.io/badge/Python-3.9+-blue.svg)](https://www.python.org/)
-[![Pytest](https://img.shields.io/badge/Pytest-8.0+-orange.svg)](https://docs.pytest.org/)
-[![Playwright](https://img.shields.io/badge/Playwright-1.42+-green.svg)](https://playwright.dev/)
-[![Allure](https://img.shields.io/badge/Allure-2.13+-yellow.svg)](https://docs.qameta.io/allure/)
+一个基于 **pytest + requests + Allure** 的电商接口自动化测试框架，配套 **FastAPI + SQLite** 的 Mock 被测服务；另含一套 Playwright Web UI 用例（可选依赖）。
 
-一个面向测试开发实习岗位的**企业级自动化测试框架**，覆盖接口自动化 + Web 自动化 + 数据库校验 + 日志 + 报告。
+> 目标：让接口回归从"靠人记得跑、靠人看日志"，变成"随时可跑、结论可读、失败可查"。
 
+![Python](https://img.shields.io/badge/Python-3.10%2B-blue)
+![pytest](https://img.shields.io/badge/pytest-8.0%2B-orange)
+![Allure](https://img.shields.io/badge/Allure-2.13%2B-yellow)
+![FastAPI](https://img.shields.io/badge/FastAPI-0.110%2B-green)
+![SQLite](https://img.shields.io/badge/DB-SQLite%20%7C%20MySQL-lightgrey)
 
 ---
 
 ## 📋 项目概况
 
 | 维度 | 说明 |
-|------|------|
-| **被测系统** | VShop Mock 电商平台（FastAPI + SQLite 持久化） |
-| **接口测试** | 36 条，覆盖 Auth/User/Product/Order/File 5 大业务域 |
-| **Web 测试** | 14 条，POM 模式，覆盖登录/搜索/购物车 |
-| **测试分级** | smoke(11) / P0(13) / P1(24) / P2(13)，其中 Web(14) |
-| **执行耗时** | API: 0.5s / Web: 32s / 全量: ~35s |
-| **技术栈** | Python3 + Pytest + Requests + Playwright + PyMySQL + Loguru + Allure + PyYAML |
+|---|---|
+| **被测系统** | VShop Mock 电商服务（FastAPI + SQLite 持久化，另含 3 个 HTML 页面） |
+| **接口用例** | **55 条**，覆盖认证 / 用户 / 商品 / 订单 / 文件 5 个模块 |
+| **Web 用例** | 14 条，POM 模式（需 Playwright + 本机 Chrome） |
+| **分级执行** | smoke 11 / P0 11 / P1 36 / P2 9（标记可叠加，如 1 条同时标 P1、P2） |
+| **断言能力** | 19 个断言方法，覆盖 HTTP / 业务码 / 字段 / 列表 / Schema / DB |
+| **执行耗时** | 接口全量约 2~3 秒（本机实测） |
+| **技术栈** | Python 3 / pytest / requests / allure-pytest / loguru / PyYAML / SQLite·MySQL / FastAPI / Playwright（可选） |
 
 ---
 
 ## 🚀 快速开始
 
-### 环境要求
+### 1. 环境要求
 
-- Python 3.9+
-- 数据库校验默认使用 SQLite（Python 内置，开箱即用）
-- （可选）MySQL 5.7+：切换 config 中 database.driver 即可
-- （可选）Allure CLI（HTML 报告生成）
-### 说明
-- vshop_mock.db 可删除（mock会自动生成新的）
-### 安装
+- **Python 3.10+**（开发环境实测 3.15）
+- **SQLite**：Python 内置，默认数据库，开箱即用
+- 可选：**MySQL 5.7+**（改 `config/*.yaml` 的 `database.driver`）
+- 可选：**Allure CLI 2.13+**（生成 HTML 报告）
+- 可选：**Playwright + 本机 Chrome**（仅 Web 用例需要）
+
+### 2. 安装依赖
 
 ```bash
-# 1. 克隆项目
-cd VShop-AutoTest
-
-# 2. 安装依赖
 pip install -r requirements.txt
-
-# 3. 安装 Playwright 浏览器
-python -m playwright install chromium
 ```
 
-### 启动 Mock 服务
+Web 用例额外需要浏览器（接口测试可跳过）：
+
+```bash
+# 方式一：本机已装 Chrome（conftest 里 channel="chrome"）
+# 无需额外安装浏览器
+
+# 方式二：用 Playwright 自带 chromium
+python -m playwright install chromium
+# 并把 testcases/web/conftest.py 中 launch(channel="chrome") 的 channel 去掉
+```
+
+### 3. 启动 Mock 服务
 
 ```bash
 python -m uvicorn mock_server.app:app --host 127.0.0.1 --port 8000
-# Swagger 文档: http://127.0.0.1:8000/docs
 ```
 
-### 执行测试
+- Swagger 文档：<http://127.0.0.1:8000/docs>
+- HTML 页面：`/`（首页）、`/login.html`（登录页）、`/cart.html`（购物车页）
+- 数据库：`mock_server/vshop_mock.db`，首次连接自动建表；删除后下次启动自动重建（数据清空）
+
+### 4. 执行测试
 
 ```bash
-# 全量测试
+# 接口全量 + 生成 HTML 报告（最常用）
+python run.py --api --html
+
+# 只跑冒烟（提测前卡点）
+python run.py --api --level smoke
+
+# 接口 + Web 全量
 python run.py --level all
 
-# 仅冒烟测试（提测必跑）
-python run.py --level smoke
+# 只跑 Web
+python run.py --web
 
-# 仅接口测试 + 生成 HTML 报告
-python run.py --api --level all --html
-
-# 仅 Web 测试 + 清理历史数据
-python run.py --web --level p0 --clean
+# 清理历史报告/日志后再执行
+python run.py --clean --api --html
 ```
 
-### 环境切换
+`run.py` 参数：
+
+| 参数 | 说明 |
+|---|---|
+| `--level {smoke,p0,p1,p2,all}` | 按优先级筛选，默认 `all` |
+| `--api` / `--web` | 只跑接口 / 只跑 Web；都不传则两者都跑 |
+| `--html` | 执行完调用 `allure generate` 生成 `reports/html` |
+| `--clean` | 执行前清理 `reports/allure`、`reports/screenshots`、`logs` |
+
+也可以直接用 pytest：
 
 ```bash
-# 开发环境（默认）
-set TEST_ENV=dev && python run.py --api
+python -m pytest testcases/api -v
+python -m pytest testcases/api/test_login.py -m smoke
+python -m pytest testcases/api -k "delete or update" --tb=long
+```
 
-# 测试环境
+> `--html` 依赖本机安装 **Allure CLI**；未安装时仍会产出 `reports/allure` 下的 JSON 结果。
+
+### 5. 环境切换
+
+```bash
+# Windows CMD
 set TEST_ENV=test && python run.py --api
 
-# 生产环境（只读账号）
-set TEST_ENV=prod && python run.py --api --level smoke
+# PowerShell
+$env:TEST_ENV="test"; python run.py --api
+
+# Bash / CI
+export TEST_ENV=test && python run.py --api
 ```
+
+仓库内置 `config/dev.yaml`、`config/test.yaml`；`prod.yaml` 被 `.gitignore` 忽略，需要时自行创建。
 
 ---
 
 ## 📁 目录结构
 
 ```
-VShop-AutoTest/
-│
-├── run.py                       # 一键执行入口
-├── conftest.py                  # 全局 Pytest 配置 + Allure Hook
-├── pytest.ini                   # Pytest 配置（标记/重跑/Allure）
-├── requirements.txt             # 依赖清单
-├── .gitignore
+vshop-autotest/
+├── run.py                        # 一键执行入口（参数解析 + Allure 报告生成）
+├── conftest.py                   # 全局配置：sys.path、日志初始化、Allure 环境信息、失败截图
+├── pytest.ini                    # 标记注册、失败重跑、alluredir、-s（loguru 日志可见）
+├── requirements.txt
 ├── README.md
+├── 问题.md                        # 调试记录（6 个已解决问题）
 │
-├── config/                      # 🔧 配置层（YAML 驱动）
-│   ├── settings.py              #   单例配置加载器
-│   ├── dev.yaml                 #   开发环境
-│   ├── test.yaml                #   测试环境
-│   └── prod.yaml                #   生产环境（不进 Git）
+├── config/                       # 配置层
+│   ├── settings.py               #   单例配置加载器（TEST_ENV → dev/test/prod）
+│   ├── dev.yaml                  #   开发环境（Mock 服务 + SQLite）
+│   └── test.yaml                 #   测试环境（CI / MySQL）
 │
-├── common/                      # 🧱 基础设施层
-│   ├── http_client.py           #   统一 HTTP 客户端（Session + 重试）
-│   ├── db_utils.py              #   MySQL 数据库工具（连接池 + CRUD）
-│   ├── assertion.py             #   断言引擎（六层断言体系）
-│   ├── retry.py                 #   通用重试装饰器
-│   └── logger.py                #   Loguru 日志系统
+├── common/                       # 基础设施层
+│   ├── http_client.py            #   HttpClient + BizResponse（Session/Token/重试/Allure 附件）
+│   ├── assertion.py              #   19 个断言方法（含 Schema、DB 一致性、YAML 组合断言）
+│   ├── db_utils.py               #   数据库工具（SQLite/MySQL 双驱动、%s→? 适配）
+│   ├── logger.py                 #   Loguru 日志（控制台 + 文件，滚动/保留）
+│   ├── retry.py                  #   函数级重试装饰器
+│   └── allure_helper.py          #   step / 附件 / case_param（Allure historyId 唯一）
 │
-├── utils/                       # 🔨 工具层
-│   ├── jwt_parser.py            #   JWT 解析
-│   ├── encrypt_utils.py         #   MD5 / Base64
-│   ├── data_generator.py        #   随机测试数据
-│   ├── time_utils.py            #   时间工具
-│   └── file_utils.py            #   文件读写
+├── apis/                         # 接口封装层（业务对象）
+│   ├── base_api.py               #   BaseApi：可注入 HttpClient，默认用全局 client
+│   ├── login_api.py              #   /api/auth/*：注册、登录、me、过期 Token
+│   ├── user_api.py               #   /api/user/*：列表、更新、删除
+│   ├── product_api.py            #   /api/product/*：CRUD、搜索
+│   ├── order_api.py              #   /api/order/*：下单、列表、详情、取消
+│   ├── upload_api.py             #   /api/file/*：上传、下载
+│   └── cart_api.py               #   /api/cart（占位，暂无用例）
 │
-├── apis/                        # 📡 接口封装层
-│   ├── base_api.py              #   抽象基类
-│   ├── login_api.py             #   认证 API
-│   ├── user_api.py              #   用户 API
-│   ├── product_api.py           #   商品 API
-│   ├── order_api.py             #   订单 API
-│   ├── upload_api.py            #   文件 API
-│   └── cart_api.py              #   购物车 API（占位）
+├── pages/                        # POM 页面对象层（Web 用例）
+│   ├── base_page.py              #   页面基类（导航、等待、点击、截图）
+│   ├── login_page.py
+│   ├── home_page.py
+│   └── cart_page.py
 │
-├── pages/                       # 🖥️ POM 页面对象层
-│   ├── base_page.py             #   页面基类
-│   ├── login_page.py            #   登录页
-│   ├── home_page.py             #   首页
-│   └── cart_page.py             #   购物车页
+├── testcases/                    # 用例层
+│   ├── conftest.py               #   API fixture：api 对象、logged_in、admin_client 等
+│   ├── api/                      #   接口用例（55 条）
+│   │   ├── test_login.py         #     26 条（6 个函数 × YAML 数据驱动）
+│   │   ├── test_product.py       #     12 条
+│   │   ├── test_order.py         #     8 条
+│   │   ├── test_upload.py        #     5 条
+│   │   └── test_user.py          #     4 条
+│   └── web/                      #   Web 用例（14 条，需 Playwright）
+│       ├── conftest.py           #     browser / context / page 三层 fixture
+│       ├── test_login_ui.py      #     8 条
+│       ├── test_search_ui.py     #     3 条
+│       └── test_cart_ui.py       #     3 条
 │
-├── testcases/                   # 🧪 测试用例层
-│   ├── conftest.py              #   fixture 工厂
-│   ├── api/                     #   接口测试（36 条）
-│   │   ├── test_login.py
-│   │   ├── test_product.py
-│   │   ├── test_order.py
-│   │   ├── test_upload.py
-│   │   └── test_user.py
-│   └── web/                     #   Web 测试（14 条）
-│       ├── conftest.py          #   Playwright fixture
-│       ├── test_login_ui.py
-│       ├── test_search_ui.py
-│       └── test_cart_ui.py
+├── testdata/                     # YAML 测试数据
+│   ├── login_data.yaml           #   登录/注册 26 条数据驱动用例
+│   └── user_data.yaml            #   预留（暂未接入）
 │
-├── mock_server/                 # 🎭 Mock 被测服务（FastAPI + SQLite 持久化）
-│   ├── app.py
-│   ├── models.py
-│   ├── routers/
-│   └── templates/
+├── data/
+│   └── data_load.py              # YAML/CSV 数据加载器（返回 list[dict]）
 │
-├── data/                        # 📦 测试数据
-├── logs/                        # 📋 日志输出
-├── reports/                     # 📊 测试报告
-│   ├── allure/                  #   Allure JSON 数据
-│   └── screenshots/             #   失败截图
-└── scripts/                     # 🛠️ 运维脚本
-    └── clean_reports.py
+├── utils/
+│   ├── data_generator.py         #   随机用户名/密码/邮箱/手机号（含长度控制）
+│   ├── jwt_parser.py             #   JWT 解析
+│   ├── encrypt_utils.py          #   MD5 / Base64
+│   ├── time_utils.py             #   时间工具
+│   └── file_utils.py             #   文件读写 / JSON / Schema 读取
+│
+├── mock_server/                  # Mock 被测服务
+│   ├── app.py                    #   路由注册 + 3 个 HTML 页面
+│   ├── models.py                 #   建表 SQL、CRUD、JWT 签发/校验、MD5
+│   ├── routers/                  #   auth / user / product / order / file
+│   ├── templates/                #   index.html / login.html / cart.html
+│   └── uploads/                  #   上传文件落盘目录
+│
+├── scripts/
+│   └── clean_reports.py          # 清理 Allure、截图、日志、pytest 缓存
+│
+├── .github/workflows/ci.yml      # GitHub Actions（矩阵 3.10~3.12，起 Mock 后跑 smoke + all）
+│
+├── logs/                         # 运行日志（test_run.log）
+└── reports/
+    ├── allure/                   # Allure JSON 结果
+    ├── html/                     # Allure HTML 报告
+    └── screenshots/              # Web 失败截图（自动挂到 Allure）
 ```
 
 ---
@@ -165,55 +209,239 @@ VShop-AutoTest/
 ## 🏗️ 架构分层
 
 ```
-用例层 (testcases) → 接口层 (apis) / 页面层 (pages)
-                         ↓
-                   基础设施层 (common)
-                    HTTP / DB / 断言 / 重试 / 日志
-                         ↓
-                   工具层 (utils) ← 配置层 (config)
+testcases（用例层）
+   ├── apis（接口封装：AuthApi / UserApi / ProductApi / OrderApi / FileApi）
+   └── pages（POM 页面对象，仅 Web）
+        ↓
+common（基础设施：HTTP / 断言 / DB / 日志 / 重试 / Allure）
+        ↑
+config（YAML 配置）      utils（数据生成 / 加解密 / 文件 / 时间）
+        ↓
+mock_server（被测服务：FastAPI + SQLite）
 ```
 
-**依赖方向：上层依赖下层，下层不知道上层存在。**
+**依赖方向：上层依赖下层，下层不感知上层。**
+
+| 层 | 职责 | 关键文件 |
+|---|---|---|
+| 用例层 | 业务断言、数据驱动、场景编排 | `testcases/**` |
+| 接口/页面层 | 一个方法对应一个接口/页面动作 | `apis/*.py`、`pages/*.py` |
+| 基础设施层 | HTTP、断言、DB、日志、重试、报告 | `common/*.py` |
+| 工具/配置层 | 随机数据、加解密、环境配置 | `utils/`、`config/` |
+| 被测服务 | 提供真实可落库的接口与页面 | `mock_server/` |
 
 ---
 
-## 📊 测试统计
+## 🔧 核心设计
+
+### 1. 统一 HTTP 客户端（`common/http_client.py`）
+
+- **Session 复用**：底层 keep-alive，减少重复握手
+- **Token 自动注入**：`set_token()` / `clear_token()` 写 Session 公共头
+- **双层重试**：urllib3 `Retry` 只对 `GET/HEAD/OPTIONS` 的 5xx 重试；`common/retry.py` 提供函数级兜底
+- **统一响应对象 `BizResponse`**：`code / message / data / detail / status_code`，失败也不抛 `AttributeError`
+- **日志 + Allure 附件**：每个请求自动记录方法、URL、耗时，并把请求/响应挂到报告；`Authorization` 只保留前 30 字符
+- **文件上传/下载**：`upload()` / `download()` 封装 multipart 与二进制落盘
+
+### 2. 断言体系（`common/assertion.py`，19 个方法）
+
+| 层级 | 方法 | 用途 |
+|---|---|---|
+| HTTP | `status_code` | HTTP 状态码 |
+| 业务 | `biz_success` / `biz_code` / `message_equal` / `detail_equal` / `not_none` | 业务码、提示语、错误详情 |
+| 字段 | `field_exists` / `field_equal` / `field_contains` / `field_not_empty` / `field_in` / `field_type` / `token_valida` | 支持 `a.b.c` 点号路径；区分"字段不存在"和"值不匹配" |
+| 列表 | `list_not_empty` / `list_length` / `list_length_gte` | 列表长度与内容 |
+| 结构 | `json_schema` | 简化版 Schema（`required` + `properties` 类型），不引入第三方库 |
+| 数据 | `db_consistency` | 接口返回与 DB 记录逐字段比对（以接口字段为准） |
+| 组合 | `assert_excepted` | 按 YAML 的 `expected` 一次性断言 |
+
+示例：
+
+```python
+biz = auth_api.login("Test", "123456")
+A.status_code(biz, 200)            # HTTP 200
+A.biz_code(biz, 0)                 # 业务 code == 0
+A.field_type(biz.data, "user_id", int)
+A.token_valida(biz.data)           # token 是标准 JWT 三段式
+```
+
+### 3. 数据驱动（YAML + parametrize）
+
+`testdata/login_data.yaml` 中一条用例的结构：
+
+```yaml
+- title: 注册密码长度<6
+  description: 密码边界测试，密码长度 5 低于下限 6
+  module: register
+  priority: P1
+  tags: [datadriven]
+  mark: 1                    # 1 = 按 auto 规则生成随机数据
+  auto:
+    len_u: null              # 用户名不随机
+    len_p: 5                 # 生成 5 位密码
+  request:
+    username: newuser01
+    password: fmf3B
+  expected:
+    http_status: 422
+    detail: {type: string_too_short}
+```
+
+- `prepared_case` fixture 按 `mark` / `auto`（`pre_u`、`vai_p`、`len_u`、`len_p`）生成随机数据，用例代码与测试数据解耦
+- `expected` 支持 `http_status` / `code` / `message` / `detail`，由 `A.assert_excepted()` 统一处理
+- 数据驱动用例显式调用 `case_param(case)`，保证 Allure `historyId` 唯一，避免多条数据行被当成"重试"合并成一条
+
+### 4. 多身份 fixture（`testcases/conftest.py`）
+
+| fixture | 作用域 | 说明 |
+|---|---|---|
+| `auth_api` / `user_api` / `product_api` / `order_api` / `file_api` | class | 绑定全局 client 的业务对象 |
+| `logged_in` | class | 注册随机用户 → 登录 → 注入 Token；结束时删除该用户并清 Token |
+| `admin_client` | session | 管理员独立 `HttpClient`，账号读 `admin.username/password`，会话内只登录一次 |
+| `admin_user_api` | session | 管理员视角的业务对象：`UserApi(client=admin_client)` |
+| `test_product_data` | function | 随机商品数据（名称唯一） |
+| `prepared_case` | function | 按 YAML 规则生成随机请求数据 |
+
+> 原则：**一个身份一个 client**。`login_and_set_token()` 改的是该 client 实例自己的 Token，用全局 client 切身份会污染其他用例。
+
+### 5. 数据库校验（`common/db_utils.py`）
+
+- 单例连接池 + 懒连接；默认 SQLite，可切 MySQL
+- `%s` 占位符自动适配 SQLite 的 `?`
+- 提供 `execute_query` / `execute_query_one` / `execute_update` / `table_exists` / `count`
+- 用例中用于"接口返回成功但数据没落库"这类漏测：
+
+```python
+row = db.execute_query_one("SELECT id, total_price FROM orders WHERE id = %s", (order_id,))
+A.db_consistency(biz.data, row)
+```
+
+### 6. 日志（`common/logger.py`）
+
+- Loguru 双输出：控制台 + `logs/test_run.log`（`rotation` 滚动、`retention` 保留）
+- 模块导入时 `init_default()` 接管 loguru 出厂 handler，`pytest_configure` 再按 YAML 升级为正式配置
+- **控制台 handler 不使用 `enqueue=True`**，并在 `pytest.ini` 加 `-s`：否则 pytest 的捕获机制会把异步写入的日志吞掉
+
+### 7. Allure 报告
+
+- 用例按 `epic → feature → story` 分层，关键操作用 `step()` 包裹
+- 每个请求/响应自动作为 `API Request` / `API Response` 附件
+- `conftest.py` 写入 `environment.properties`（环境、Base URL、浏览器、Python 版本）
+- Web 用例失败时自动附上 `reports/screenshots/FAILED_*.png`
+
+### 8. 稳定性
+
+- HTTP 层：只重试幂等请求的 5xx，指数退避
+- pytest 层：`--reruns 2 --reruns-delay 1`（`pytest.ini`）
+- 测试数据唯一化（随机用户名/商品名），降低重复执行与环境脏数据影响
+
+---
+
+## 📊 测试覆盖
 
 | 模块 | 用例数 | 标记 | 覆盖场景 |
-|------|--------|------|---------|
-| test_login | 7 | smoke, P0, P1 | 注册/登录/异常/Token过期 |
-| test_product | 12 | smoke, P0, P1, P2 | CRUD/搜索/边界值(价格0/库存0/Unicode) |
-| test_order | 8 | smoke, P0, P1, P2 | 创建(单品/多品/库存不足)/取消/库存扣减 |
-| test_upload | 5 | P1 | 上传(文本/JSON)/下载/不存在文件 |
-| test_user | 4 | P2 | 列表/更新/删除 |
-| test_login_ui | 8 | P0, P1, P2, web | 登录页/模式切换/登录成功+失败/注册 |
-| test_search_ui | 3 | P1, web | 商品列表/搜索/无结果 |
-| test_cart_ui | 3 | P2, web | 购物车加载/空状态/有商品展示 |
-| **合计** | **50** | | **API 36 + Web 14 = 50 条** |
+|---|---|---|---|
+| `test_login.py` | 26 | smoke / P0 / P1 | 注册/登录正向、长度边界、类型错误、重复注册、Token 过期与非法格式 |
+| `test_product.py` | 12 | smoke / P0 / P1 / P2 | 商品 CRUD、搜索、价格/库存边界、Unicode |
+| `test_order.py` | 8 | smoke / P0 / P1 / P2 | 单品/多品下单、总价计算、库存不足、取消、用户订单隔离 |
+| `test_upload.py` | 5 | P1 / upload | 文本/JSON 上传、下载一致性、不存在文件 |
+| `test_user.py` | 4 | P2 | 用户列表、更新、删除（删除使用管理员身份） |
+| **接口合计** | **55** | | |
+| `test_login_ui.py` | 8 | P0 / P1 / P2 / web | 页面加载、登录/注册模式切换、登录成功与失败 |
+| `test_search_ui.py` | 3 | P1 / web | 商品列表、搜索、无结果 |
+| `test_cart_ui.py` | 3 | P2 / web | 购物车加载、空状态、商品展示 |
+| **总计** | **69**（接口 55 + Web 14） | | |
+
+> Web 用例未安装 Playwright/浏览器时会在收集阶段报 `ModuleNotFoundError`，接口回归请用 `--api` 或 `-m "not web"`。
 
 ---
 
-## 🔑 项目亮点
+## 🔌 Mock 服务接口一览
 
-1. **六层断言体系**：HTTP状态码 → 业务code → 字段结构 → 列表 → Schema → DB一致性，层层递进
-2. **双层重试机制**：HTTPAdapter（urllib3 级别 5xx 重试）+ 装饰器（应用级兜底），指数退避
-3. **POM 模式 Web 自动化**：Playwright 三层 fixture（browser/context/page），失败自动截图附加 Allure
-4. **四级测试标记**：smoke/P0/P1/P2，支持 CI 流水线分级执行
-5. **配置驱动**：YAML 三环境（dev/test/prod），环境变量一键切换
-6. **真实 Mock 服务**：FastAPI 电商后端 + SQLite 持久化，重启不丢数据，非 Demo 级假数据
+响应统一为 `{"code": 0, "message": "...", "data": ...}`，错误走 FastAPI 的 `detail`。
+
+| 模块 | 方法与路径 | 说明 |
+|---|---|---|
+| 认证 | `POST /api/auth/register` | 注册，返回 `token` + `user_id` |
+| | `POST /api/auth/login` | 登录，返回 `token` + `user_id` |
+| | `GET /api/auth/me` | 当前用户信息（需 Token） |
+| | `GET /api/auth/expired_token?username=` | 签发过期 Token（测试专用） |
+| 用户 | `GET /api/user/list` | 用户列表（需登录） |
+| | `PUT /api/user/{id}` | 更新邮箱/手机号 |
+| | `DELETE /api/user/{id}` | 删除用户 |
+| 商品 | `GET /api/product/list` | 商品列表 |
+| | `GET /api/product/search?keyword=` | 关键词搜索 |
+| | `POST /api/product/create` | 创建商品 |
+| | `GET /api/product/{id}` | 商品详情 |
+| | `PUT /api/product/{id}` | 更新商品 |
+| | `DELETE /api/product/{id}` | 删除商品 |
+| 订单 | `POST /api/order/create` | 下单（校验库存、计算总价） |
+| | `GET /api/order/list` | 当前用户订单列表 |
+| | `GET /api/order/{id}` | 订单详情 |
+| | `PUT /api/order/{id}/cancel` | 取消订单 |
+| 文件 | `POST /api/file/upload` | 上传（multipart） |
+| | `GET /api/file/download/{filename}` | 下载 |
+| 页面 | `GET /`、`/login.html`、`/cart.html` | Web 用例入口 |
 
 ---
 
-## 🛠️ 技术栈
+## ⚙️ 配置说明
 
-| 类别 | 技术 | 用途 |
-|------|------|------|
-| 语言 | Python 3.9+ | 开发语言 |
-| 测试框架 | Pytest 8.0+ | 用例管理 + fixture + 参数化 |
-| 接口测试 | Requests 2.31+ | HTTP 客户端 |
-| Web 测试 | Playwright 1.42+ | 浏览器自动化 |
-| 数据库 | PyMySQL 1.1+ / SQLite | MySQL/SQLite 双驱动，默认 SQLite 开箱即用 |
-| 日志 | Loguru 0.7+ | 日志分级 + 切割 |
-| 报告 | Allure 2.13+ | HTML 报告 + 失败截图 |
-| 配置 | PyYAML 6.0+ | 环境配置管理 |
-| Mock | FastAPI 0.110+ | 被测服务 |
+`config/<env>.yaml` 主要节点：
+
+| 节点 | 说明 |
+|---|---|
+| `api.base_url` / `api.timeout` | 被测服务地址与超时 |
+| `admin.username` / `admin.password` | 管理员账号（`admin_client` 使用） |
+| `database.driver` | `sqlite` 或 `mysql` |
+| `database.file` | SQLite 文件路径（相对项目根） |
+| `database.host/port/user/password/database` | MySQL 连接参数 |
+| `log.level` / `log.stderr_level` | 文件 / 控制台日志级别 |
+| `log.rotation` / `log.retention` / `log.format` / `log.file` | 滚动、保留、格式、文件路径 |
+| `retry.max_attempts` / `retry.backoff_factor` | HTTP 层重试次数与退避 |
+| `web.browser` / `web.headless` / `web.viewport_*` / `web.slow_mo` | Web 用例浏览器参数 |
+
+> 报告输出路径由 `pytest.ini`（`--alluredir=reports/allure`）和 `run.py` 固定，不读取 YAML 中的 `report.*`。
+
+---
+
+## 🧹 维护脚本
+
+```bash
+# 清理 Allure 结果、失败截图、日志、pytest 缓存（保留目录与 .gitkeep）
+python scripts/clean_reports.py
+```
+
+---
+
+## ❗ 已知限制 / 注意事项
+
+- 接口用例依赖 Mock 服务已启动；服务未起时所有请求报连接错误
+- Web 用例依赖 Playwright 与本机 Chrome（`channel="chrome"`），接口环境未安装时请加 `--api`
+- `config/prod.yaml` 不在仓库中（被 `.gitignore` 忽略），需要时自行创建
+- `testdata/user_data.yaml` 为预留数据，当前未接入用例
+- `.gitignore` 中包含 `.github`，因此 `ci.yml` 目前不会在 GitHub 上自动触发；需要时删掉该忽略项
+- `mock_server/vshop_mock.db` 可安全删除，服务下次启动会自动重建表结构
+
+---
+
+## 🐞 常见问题
+
+| 现象 | 原因 / 处理 |
+|---|---|
+| 控制台看不到 INFO/DEBUG 日志 | loguru 不走 stdlib logging，`log_cli` 无效；`pytest.ini` 的 `-s` 不能去掉，控制台 handler 也不要用 `enqueue=True` |
+| 报告条数少于执行条数（如 55→35） | Allure 按 `historyId = md5(fullName + parameters)` 识别用例；数据驱动用例需调用 `case_param(case)` 保证唯一 |
+| 请求全部 401 | Mock 服务未启动，或 client 的 Token 被其他用例改写；按身份隔离 client |
+| 登录返回 404 `用户不存在`，带 Token 请求返回 401 `用户不存在` | 用户已被删除（如注销用例），重新注册/登录即可 |
+| 修改 YAML 配置后不生效 | `Config` 是单例，只在首次 import 时读盘；改完配置需重新启动 pytest |
+
+更多排查过程（日志丢失、Allure 用例合并、fixture 注入、身份隔离、code 断言）见 [问题.md](问题.md)。
+
+---
+
+## 📚 参考资料
+
+- pytest：<https://docs.pytest.org/>
+- Allure：<https://allurereport.org/docs/>
+- FastAPI：<https://fastapi.tiangolo.com/>
+- Playwright Python：<https://playwright.dev/python/>

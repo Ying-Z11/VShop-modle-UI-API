@@ -1,0 +1,420 @@
+#-------------用户相关模块----------
+# 部分参数说明
+# mark: 标记是否需要生成随机数据，  1：是  0：否
+#       1-是则根据auto标记生成数据；0-否则使用request中的数据
+# auto: 随机生成的数据
+# pre_u: 要随机生成的有效用户名前缀
+# vai_p: 标记是否生成有效密码--1：生成  0：不生成
+#tags："smoke"、"regression"
+#管理员账号：Test 123456
+##_____________正向测试用例 P0______________
+- title: "有效token查询用户列表"
+  description: "使用有效token查询用户列表，列表应当包含当前登录用户"
+  module: "user"
+  priority: "P2"
+  tags: ["regression"]
+  mark: 0
+  auto:
+    pre_u:
+    vai_p:
+  request:
+    username: "Test"
+  expected:
+    http_status: 200
+    code: 0
+    message: "注册成功"
+
+- title: "注册+登录正向测试"
+  description: "正常注册后登录，token校验JWT三段式"
+  module: "register+login"
+  priority: "P0"
+  tags: ["smoke"]
+  mark: 1
+  auto:
+    pre_u: 'r_l'
+    vai_p: 1
+  request:
+    username: "Test"
+    password: "12345678"
+  expected:
+    http_status: 200
+    code: 0
+    message: "登录成功"
+
+- title: "token注入后访问其他页面"
+  description: "登录后 Token 自动注入,访问其他页面"
+  module: "token"
+  priority: "P0"
+  tags: ["smoke"]
+  mark: 1
+  auto:
+    pre_u: "token"
+    vai_p: 1
+  request:
+    username: "Test"
+    password: "123456"
+  expected:
+    http_status: 200
+    code: 0
+    message: "登录成功"
+
+- title: "Token过期测试"
+  description: "使用过期 Token,访问受保护接口"
+  module: "token+expired"
+  priority: "P1"
+  tags: ["datadriven"]
+  mark: 1
+  auto:
+    pre_u: "token"
+    vai_p: 1
+  request:
+    username: "Test"
+    password: "123456"
+  expected:
+    http_status: 401
+    code:
+    detail: "Token无效: Signature has expired"
+
+- title: "Token无效格式测试"
+  description: "无效格式Token,访问受保护接口"
+  module: "token+expired"
+  priority: "P1"
+  tags: ["datadriven"]
+  expired_token: "Bearer pXVCJ9.eyJ1c2Vy30"
+  expected:
+    http_status: 401
+    code:
+    detail: "Token无效: Not enough segments"
+
+##_____________-注册模块边界用例 P1______________
+- title: "注册用户名左边界测试"
+  description: "注册用户名右边界测试：用户名长度=3"
+  module: "register"
+  priority: "P1"
+  tags: ["datadriven"]
+  mark: 1
+  auto:
+    len_u: 3
+    len_p:
+  request:
+    username: "Test"
+    password: "12345678"
+  expected:
+    http_status: 200
+    code: 0
+    message: "注册成功"
+
+- title: "注册用户名右边界测试"
+  description: "注册用户名右边界测试：用户名长度=20"
+  module: "register"
+  priority: "P1"
+  tags: ["datadriven"]
+  mark: 1
+  auto:
+    len_u: 20
+    len_p:
+  request:
+    username: "Test"
+    password: "12345678"
+  expected:
+    http_status: 200
+    code: 0
+    message: "注册成功"
+
+- title: "注册密码左边界测试"
+  description: "注册密码左边界测试：长度=6"
+  module: "register"
+  priority: "P1"
+  tags: ["datadriven"]
+  mark: 1
+  auto:
+    len_u: 8
+    len_p: 6
+  request:
+    username: "Test"
+    password: "12345678"
+  expected:
+    http_status: 200
+    code: 0
+    message: "注册成功"
+
+- title: "注册密码右边界测试"
+  description: "注册密码右边界测试：长度=30"
+  module: "register"
+  priority: "P1"
+  tags: ["datadriven"]
+  mark: 1
+  auto:
+    len_u: 8
+    len_p: 30
+  request:
+    username: "Test"
+    password: "12345678"
+  expected:
+    http_status: 200
+    code: 0
+    message: "注册成功"
+
+
+###_____________注册模块异常用例______________
+- title: "重复注册"
+  description: "重复注册：使用管理员账号（已存在Test:123456）注册"
+  module: "register"
+  priority: "P1"
+  tags: ["datadriven"]
+  mark: 0
+  auto:
+    len_u:
+    len_p:
+  request:
+    username: "Test"
+    password: "12345678"
+  expected:
+    http_status: 400
+    detail: "用户名已存在"
+
+- title: "注册用户名长度<3"
+  description: "用户名边界测试，用户名长度<3"
+  module: "register"
+  priority: "P1"
+  tags: ["datadriven"]
+  mark: 1
+  auto:
+    len_u: 2
+    len_p:
+  request:
+    username: "Te"
+    password: "123456"
+  expected:
+    http_status: 422
+    detail:
+      type: "string_too_short"
+
+- title: "注册用户名为空字符串"
+  description: "用户名传空串，长度0<3，应校验失败"
+  module: "register"
+  priority: "P1"
+  tags: ["datadriven"]
+  mark: 0
+  auto:
+    len_u:
+    len_p:
+  request:
+    username: ""
+    password: "12345678"
+  expected:
+    http_status: 422
+    detail:
+      type: "string_too_short"
+      msg: "String should have at least 3 characters"
+
+- title: "注册用户名长度>20"
+  description: "用户名边界测试，用户名长度21超过上限20"
+  module: "register"
+  priority: "P1"
+  tags: ["datadriven"]
+  mark: 1
+  auto:
+    len_u: 21
+    len_p:
+  request:
+    username: "abcdefghijklmnopqrstu"
+    password: "12345678"
+  expected:
+    http_status: 422
+    detail:
+      type: "string_too_long"
+      msg: "String should have at most 20 characters"
+
+- title: "注册用户名类型错误"
+  description: "username传整数，应触发类型校验失败"
+  module: "register"
+  priority: "P2"
+  tags: ["datadriven"]
+  request:
+    username: 12345
+    password: "12345678"
+  expected:
+    http_status: 422
+    detail:
+      type: "string_type"
+
+- title: "注册密码长度<6"
+  description: "密码边界测试，密码长度5低于下限6"
+  module: "register"
+  priority: "P1"
+  tags: ["datadriven"]
+  mark: 1
+  auto:
+    len_u:
+    len_p: 5
+  request:
+    username: "newuser01"
+    password: "12345"
+  expected:
+    http_status: 422
+    detail:
+      type: "string_too_short"
+
+- title: "注册密码为空字符串"
+  description: "密码传空串，长度0<6，应校验失败"
+  module: "register"
+  priority: "P1"
+  tags: ["datadriven"]
+  mark: 1
+  auto:
+    len_u: 8
+    len_p:
+  request:
+    username: "newuser01"
+    password: ""
+  expected:
+    http_status: 422
+    detail:
+      type: "string_too_short"
+
+- title: "注册密码长度>30"
+  description: "密码边界测试，密码长度31超过上限30"
+  module: "register"
+  priority: "P1"
+  tags: ["datadriven"]
+  mark: 1
+  auto:
+    len_u: 8
+    len_p: 31
+  request:
+    username: "newuser01"
+    password: "1234567890123456789012345678901"
+  expected:
+    http_status: 422
+    detail:
+      type: "string_too_long"
+      msg: "String should have at most 30 characters"
+
+- title: "注册密码类型错误"
+  description: "password传整数，应触发类型校验失败"
+  module: "register"
+  priority: "P2"
+  tags: ["datadriven"]
+  mark: 1
+  auto:
+    len_u: 8
+    len_p:
+  request:
+    username: "newuser01"
+    password: 12345678
+  expected:
+    http_status: 422
+    detail:
+      type: "string_type"
+
+- title: "用户名密码均超长"
+  description: "用户名21位且密码31位，应返回422"
+  module: "register"
+  priority: "P2"
+  tags: ["datadriven"]
+  mark: 1
+  auto:
+    len_u: 21
+    len_p: 31
+  request:
+    username: "abcdefghijklmnopqrstu"
+    password: "1234567890123456789012345678901"
+  expected:
+    http_status: 422
+    detail:
+      type: "string_too_long"
+
+#登录模块异常用例  login
+#以管理员账号为基准:Test 123456
+
+- title: "用户不存在"
+  description: "输入不存在的/未注册用户"
+  module: "login"
+  priority: "P1"
+  tags: ["datadriven"]
+  request:
+    username: "Test111"
+    password: "123456"
+  expected:
+    http_status: 404
+    detail: "用户不存在"
+
+- title: "密码错误"
+  description: "使用已存在用户Test，但密码不匹配"
+  module: "login"
+  priority: "P1"
+  tags: ["datadriven"]
+  request:
+    username: "Test"
+    password: "wrong_password"
+  expected:
+    http_status: 400
+    detail: "密码错误"
+
+- title: "未注册用户+错误密码"
+  description: "用户名和密码均错误，应先校验用户名不存在"
+  module: "login"
+  priority: "P2"
+  tags: ["datadriven"]
+  request:
+    username: "Test111"
+    password: "bad_password"
+  expected:
+    http_status: 404
+    detail: "用户不存在"
+
+- title: "登录用户名为空字符串"
+  description: "username传空串，等价于用户不存在"
+  module: "login"
+  priority: "P2"
+  tags: ["datadriven"]
+  request:
+    username: ""
+    password: "123456"
+  expected:
+    http_status: 404
+    detail: "用户不存在"
+
+- title: "登录密码为空字符串"
+  description: "password传空串，与已存在用户密码不匹配"
+  module: "login"
+  priority: "P2"
+  tags: ["datadriven"]
+  request:
+    username: "Test"
+    password: ""
+  expected:
+    http_status: 400
+    detail: "密码错误"
+
+- title: "登录用户名类型错误"
+  description: "username传整数，应触发类型校验失败"
+  module: "login"
+  priority: "P2"
+  tags: ["datadriven"]
+  request:
+    username: 12345
+    password: "123456"
+  expected:
+    http_status: 422
+    detail:
+      type: "string_type"
+
+
+- title: "登录密码类型错误"
+  description: "password传整数，应触发类型校验失败"
+  module: "login"
+  priority: "P2"
+  tags: ["datadriven"]
+  request:
+    username: "Test"
+    password: 123456
+  expected:
+    http_status: 422
+    detail:
+      type: "string_type"
+
+
+
+

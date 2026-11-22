@@ -12,7 +12,7 @@
 file_api 封装上传/下载接口。临时文件用 tempfile 在系统临时目录创建，
 测试结束后必须在 finally 中删除，避免残留垃圾文件。
 """
-
+import allure
 import pytest
 import os
 import tempfile
@@ -21,6 +21,9 @@ from utils.encrypt_utils import file_md5
 
 
 @pytest.mark.p1
+@allure.epic("API自动化测试")
+@allure.feature("文件模块")
+@allure.story("文件上传")
 class TestFileUpload:
     """文件上传
 
@@ -28,6 +31,7 @@ class TestFileUpload:
     且服务端记录的元信息（文件名/大小）正确。
     """
 
+    @allure.title("上传txt文件")
     def test_upload_text_file(self, logged_in, file_api):
         """上传文本文件"""
         # 创建临时文件
@@ -51,6 +55,7 @@ class TestFileUpload:
             # teardown：无论断言成败都删除临时文件，避免泄漏
             os.unlink(tmp_path)
 
+    @allure.title("上传json文件")
     def test_upload_json_file(self, logged_in, file_api):
         """上传 JSON 文件（验证 MIME 类型兼容）"""
         # suffix=".json" → Content-Type 按 application/json 上传，
@@ -68,6 +73,7 @@ class TestFileUpload:
         finally:
             os.unlink(tmp_path)
 
+    @allure.title("上传后服务端保留原始文件名")
     def test_upload_preserves_filename(self, logged_in, file_api):
         """上传后服务端保留原始文件名"""
         # 关键区别：这里用固定文件名（NamedTemporaryFile 是随机名），
@@ -87,9 +93,13 @@ class TestFileUpload:
 
 
 @pytest.mark.p1
+@allure.epic("API自动化测试")
+@allure.feature("文件模块")
+@allure.story("文件下载")
 class TestFileDownload:
     """文件下载"""
 
+    @allure.title("上传后下载，验证内容一致")
     def test_download_uploaded_file(self, logged_in, file_api):
         """上传后下载，验证内容一致"""
         # 内容含中英文，验证下载链路的编码一致性（UTF-8 不丢字）
@@ -127,6 +137,7 @@ class TestFileDownload:
         finally:
             os.unlink(tmp_path)   # 原始上传文件同样要清理
 
+    @allure.title("载不存在的文件：应失败")
     def test_download_nonexistent_file(self, logged_in, file_api):
         """下载不存在的文件：应失败"""
         # Mock 服务对不存在的文件返回 404

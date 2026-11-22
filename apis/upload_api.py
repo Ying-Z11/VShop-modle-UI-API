@@ -22,7 +22,6 @@
 from apis.base_api import BaseApi
 from common.http_client import BizResponse
 
-
 class FileApi(BaseApi):
     """文件管理接口"""
 

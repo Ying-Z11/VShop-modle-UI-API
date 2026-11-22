@@ -16,6 +16,7 @@ import yaml
 from pathlib import Path
 from typing import Any
 
+from common.logger import log
 
 class Config:
     """
@@ -71,6 +72,8 @@ class Config:
         # 用 print 而非 log：本模块可能先于日志系统初始化，print 保证总能看到加载结果
         print(f"[Config] 已加载环境: {env} ← {config_file}")
 
+        # log.info(f"[Config] 已加载环境: {env} ← {config_file}")
+
     # ---- 公共 API ----
     #读取yaml文件键值
     def get(self, path: str, default: Any = None) -> Any:
@@ -122,3 +125,5 @@ class Config:
 # ===== 全局单例实例 =====
 # 所有模块 from config.settings import settings 拿到的是同一个对象
 settings = Config()
+
+admin_user = settings.get("admin.username", "Test")

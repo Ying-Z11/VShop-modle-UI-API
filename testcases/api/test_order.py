@@ -18,10 +18,13 @@ product_api 负责准备商品数据，order_api 执行下单/查询/取消。
 import pytest
 from common.assertion import Assertion as A
 from common.db_utils import db
+import allure
 
 
 @pytest.mark.p0
 @pytest.mark.smoke
+@allure.epic("API自动化测试")
+@allure.feature("订单模块")
 class TestOrderCreate:
     """订单创建核心流程（P0 冒烟）
 
@@ -29,6 +32,7 @@ class TestOrderCreate:
     金额计算与库存扣减是交易系统的核心正确性指标。
     """
 ###########优化  商品能不能不创建，从数据库/查询列表中拿？创建的化数据每次都一样，数据库中会有同名商品
+    @allure.story("创建订单")
     def test_create_single_item_order(self, logged_in, product_api, order_api):
         """创建单品订单"""
         # 准备商品
@@ -63,6 +67,7 @@ class TestOrderCreate:
             order_row,
         )
 #断言值只断言商品总价？和状态
+    @allure.story("创建订单")
     def test_create_multi_item_order(self, logged_in, product_api, order_api):
         """创建多品订单：验证总价 = 各商品价格 × 数量之和"""
         # 准备两个商品
@@ -86,6 +91,7 @@ class TestOrderCreate:
         )
         A.db_consistency({"total_price": 250.0, "status": "pending"}, order_row)
 
+    @allure.story("创建订单")
     def test_create_order_insufficient_stock(self, logged_in, product_api, order_api):
         """库存不足时创建订单应失败"""
         biz = product_api.create("稀缺商品", 10.0, stock=2)   # 只备 2 件库存
@@ -98,6 +104,9 @@ class TestOrderCreate:
 
 
 @pytest.mark.p1
+@allure.epic("API自动化测试")
+@allure.feature("订单模块")
+@allure.story("订单查询")
 class TestOrderQuery:
     """订单查询
 
@@ -105,7 +114,7 @@ class TestOrderQuery:
     每个用户只能看到自己的订单（user_id 过滤）。
     """
     ###########优化  商品能不能不创建，从数据库/查询列表中拿？创建的化数据每次都一样，数据库中会有同名商品
-
+    @allure.title("用户查询订单列表")
     def test_order_list_my_orders(self, logged_in, product_api, order_api):
         """订单列表：只包含当前用户的订单"""
         biz = product_api.create("订单列表测试商品", 10.0, stock=100)
@@ -124,6 +133,7 @@ class TestOrderQuery:
         for order in biz.data:
             A.field_equal(order, "user_id", logged_in["user_id"])
 
+    @allure.title("查询订单详情")
     def test_order_detail(self, logged_in, product_api, order_api):
         """订单详情：字段完整性"""
         biz = product_api.create("详情订单商品", 25.0, stock=50)
@@ -141,9 +151,13 @@ class TestOrderQuery:
 
 
 @pytest.mark.p1
+@pytest.mark.p1
+@allure.epic("API自动化测试")
+@allure.feature("订单模块")
+@allure.story("订单取消")
 class TestOrderCancel:
     """订单取消"""
-
+    @allure.title("取消存在的订单")
     def test_cancel_order(self, logged_in, product_api, order_api):
         """取消订单后状态变为 cancelled"""
         biz = product_api.create("可取消商品", 15.0, stock=30)
@@ -159,7 +173,7 @@ class TestOrderCancel:
         # 不能只信 cancel 的返回值，必须重新拉详情验证状态机流转
         biz = order_api.get_detail(oid)
         A.field_equal(biz.data, "status", "cancelled")
-
+    @allure.title("取消不存在的订单")
     def test_cancel_nonexistent_order(self, order_api):
         """取消不存在的订单"""
         # 不依赖 logged_in：ID=99999 从未存在，接口应拒绝而不是误报成功
@@ -168,6 +182,10 @@ class TestOrderCancel:
 
 
 @pytest.mark.p2
+@pytest.mark.p1
+@allure.epic("API自动化测试")
+@allure.feature("订单模块")
+@allure.story("库存扣减验证")
 class TestOrderStockDeduction:
     """库存扣减验证
 

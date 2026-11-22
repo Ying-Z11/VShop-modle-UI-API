@@ -1,13 +1,20 @@
 ﻿# ============================================================
 # 开发环境配置 (dev)
-# 使用场景：本地开发、Mock 服务调试
 # ============================================================
+
+# ---- 开发环境配置 -----
+env: dev
+
 
 # ---- 被测服务 ----
 api:
   base_url: "http://127.0.0.1:8000"
   timeout: 30          # 请求超时（秒）
-  #全部导入？url
+
+# ---- 管理员账号（用户管理等需要管理员身份的用例使用）----
+admin:
+  username: "Test"
+  password: "123456"
 
 # ---- 数据库（默认 SQLite 开箱即用；切换 MySQL 只需改 driver）----
 database:
@@ -25,10 +32,17 @@ database:
 # ---- 日志 ----
 log:
   level: "DEBUG"        # DEBUG | INFO | WARNING | ERROR
+  stderr_level: "INFO"
   rotation: "10 MB"     # 单文件最大大小
   retention: "7 days"   # 保留时长
   format: "{time:YYYY-MM-DD HH:mm:ss} | {level:<8} | {name}:{function}:{line} | {message}"
   file: "logs/test_run.log"
+
+# ---- Allure 报告----
+report:
+  allure_results_dir: "reports/allure"
+  allure_report_dir: "reports/html"
+  screenshot_on_failure: true
 
 # ---- 重试 ----
 retry:

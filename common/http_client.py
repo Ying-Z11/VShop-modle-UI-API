@@ -13,15 +13,17 @@
 - 模块级实例 client 供大多数用例直接 import 使用（单客户端共享 Cookie/headers）。
 """
 
+import json
 import requests
 from requests.adapters import HTTPAdapter
 from urllib3.util.retry import Retry
 from typing import Optional, Any
 from pathlib import Path
 
+import allure
+from allure import attachment_type
 from config.settings import settings
 from common.logger import log
-from common.retry import retry_on_failure
 
 
 class BizResponse:
@@ -175,12 +177,47 @@ class HttpClient:
         self.session.headers.pop("Authorization", None)
         log.debug("Token 已清除")
 
-    # ---- 核心请求方法 ----
+    # ------------------------------------------------------------------
+    # 核心请求方法
+    # ------------------------------------------------------------------
 
     def _build_url(self, path: str) -> str:
         """拼接完整 URL"""
         path = path.lstrip("/")             # "/api/x" → "api/x"，容忍调用方带不带前导斜杠
         return f"{self.base_url}/{path}"    # "http://127.0.0.1:8000" + "/" + "api/x" → 完整 URL
+
+    # --- 日志记录+并入allure ----
+    def _log_and_attach(
+        self,
+        method: str,
+        url: str,
+        kwargs: dict,
+        response: requests.Response,
+        elapsed: float,
+    ):
+        """记录日志并附加到 Allure。"""
+        safe_headers = dict(self.session.headers)
+        if "Authorization" in safe_headers:
+            safe_headers["Authorization"] = safe_headers["Authorization"][:30] + "..."
+
+        req_str = (
+            f"[{method}] {url}\n"
+            f"  Headers: {json.dumps(safe_headers, ensure_ascii=False, indent=2)}\n"
+            f"  Body: {kwargs.get('json') or kwargs.get('data') or kwargs.get('params') or '(empty)'}"
+        )
+        resp_str = (
+            f"Status: {response.status_code} | Elapsed: {elapsed:.0f}ms\n"
+            f"  Body: {response.text[:2000]}"
+        )
+
+        log.info(f"API 请求完成: [{method}] {url} -> {response.status_code} ({elapsed:.0f}ms)")
+        log.debug(f"请求详情:\n{req_str}")
+        log.debug(f"响应详情:\n{resp_str}")
+
+        # Allure 附件
+        allure.attach(req_str, name="API Request", attachment_type=attachment_type.TEXT)
+        allure.attach(resp_str, name="API Response", attachment_type=attachment_type.TEXT)
+
 
     def _request(self, method: str, path: str, **kwargs) -> BizResponse:
         """
@@ -204,13 +241,12 @@ class HttpClient:
         if "timeout" not in kwargs:
             kwargs["timeout"] = self.timeout
 
-        log.debug("HTTP {} | {}", method, url)  # DEBUG 级记录完整 URL
-
         try:
             resp = self.session.request(method=method, url=url, **kwargs)
-            elapsed = resp.elapsed.total_seconds()  # 本次请求耗时，如 0.13 → 0.13 秒
-            log.info("HTTP {} | {} | {} | {:.2f}s",    # INFO 级记录：方法/路径/状态码/耗时
-                     method, path, resp.status_code, elapsed)
+            elapsed = resp.elapsed.total_seconds()*1000  # 本次请求耗时，如 0.13 → 0.13 秒
+
+            self._log_and_attach(method, path, kwargs, resp, elapsed)
+
             return BizResponse(resp)  # 统一包装成业务响应对象返回
         except requests.exceptions.Timeout:
             log.error("HTTP {} | {} | 超时 (timeout={}s)", method, path, self.timeout)
@@ -221,6 +257,7 @@ class HttpClient:
         except requests.exceptions.RequestException as e:
             log.error("HTTP {} | {} | 请求异常: {}", method, path, e)
             raise  # 兜底捕获 requests 的其他所有异常
+
 
     # ---- 公开 API ----
 

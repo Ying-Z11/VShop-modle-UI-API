@@ -14,6 +14,10 @@
 import pytest
 import sys
 import os
+import time
+from uuid import uuid4
+from utils.data_generator import random_username, random_password,radom_username_len,random_password_len
+
 
 # 确保项目根目录可导入（当从 testcases/ 目录执行时）
 # __file__ = testcases/conftest.py → dirname 两次得到项目根目录 D:\Code\vshop-autotest
@@ -31,6 +35,8 @@ from apis.user_api import UserApi              # 用户接口：列表/更新/�
 from apis.product_api import ProductApi        # 商品接口：CRUD/搜索
 from apis.order_api import OrderApi            # 订单接口：创建/查询/取消
 from apis.upload_api import FileApi            # 文件接口：上传/下载
+from config.settings import settings           # 多环境配置（管理员账号等）
+from common.logger import log
 
 
 # ================================================================
@@ -128,6 +134,71 @@ def logged_in(auth_api,user_api):
     # 防止下一个测试类复用残留 Token 造成用例间状态污染
     client.clear_token()
 
+# ================================================================
+# 管理员身份 fixture（scope="session"：整个会话只登录一次）
+# ================================================================
+
+@pytest.fixture(scope="session")
+def admin_client():
+    """管理员身份的独立 HTTP 客户端
+
+    为什么单独建一个 client，而不是复用全局 client：
+    - 全局 client 的 Token 会被 logged_in 等 fixture 反复改写，
+      管理员 Token 需要在整个会话期间保持稳定；
+    - 独立实例让"普通用户"和"管理员"两个身份互不干扰，
+      用例切身份时不用再 login_and_set_token("Test", ...) 污染全局 Token。
+
+    账号来源：config/<env>.yaml 的 admin.username / admin.password，
+    取不到时回退到 Mock 环境默认账号 Test/123456。
+    """
+    from common.http_client import HttpClient
+
+    admin_user = settings.get("admin.username", "Test")
+    admin_pwd = settings.get("admin.password", "123456")
+
+    c = HttpClient()
+    api = AuthApi(client=c)
+
+    biz = api.login_and_set_token(admin_user, admin_pwd)
+    if not biz.success:
+        # Mock 环境允许自助注册；真实项目应去掉这段，由环境准备阶段建号
+        log.warning("管理员 {} 登录失败({})，尝试自动注册", admin_user, biz.detail or biz.message)
+        api.register(admin_user, admin_pwd)
+        biz = api.login_and_set_token(admin_user, admin_pwd)
+
+    assert biz.success, (
+        f"管理员登录失败: code={biz.code}, message={biz.message}, detail={biz.detail}\n"
+        f"请检查配置 admin.username / admin.password"
+    )
+
+    yield c
+
+    # session 结束时清理 Token，避免残留
+    c.clear_token()
+
+
+@pytest.fixture(scope="session")
+def admin_user_api(admin_client):
+    """管理员视角的用户接口：可查询整个用户列表、删除任意用户
+
+    用法:
+        def test_xxx(self, admin_user_api):
+            biz = admin_user_api.get_list()      # 以管理员身份查列表
+            admin_user_api.delete(user_id)       # 以管理员身份删用户
+    """
+    return UserApi(client=admin_client)
+
+# @pytest.fixture
+# def user_client():
+#     from common.http_client import HttpClient
+#     c = HttpClient()
+#     #uuid4()基于随机数生成一个随机uuid（如550e8400-e29b-41d4-a716-446655440000）
+#     #.hex->去掉连字符  uuid4().hex[:6]->取 UUID 的十六进制字符串前 6 位，生成一个短随机标识符
+#     username = f"auto_{uuid4().hex[:6]}" + "_" + f"{int(time.time() * 1000):x}"[-6:]  # 每次唯一
+#     AuthApi(client=c).register(username, "Test123456")
+#     AuthApi(client=c).login_and_set_token(username, "Test123456")
+#     yield c
+#     # teardown：注销/删除测试账号，或打标记由定时任务清理
 
 
 # ================================================================
@@ -149,7 +220,22 @@ def test_product_data():
         "description": "自动化测试生成的商品",
     }
 
-
+@pytest.fixture(scope="function")
+def prepared_case(case:dict):
+    req = case.get("request")
+    # case['mark']:标记是否需要随机生成,用get()获取，并给初始值，否则会报错
+    if req:
+        if case.get('mark'):
+            # 用get防止不存在这个键时报错
+            if case["auto"].get("pre_u"):
+                req["username"] = random_username(case["auto"]["pre_u"])
+            if case["auto"].get("vai_p"):
+                req["password"] = random_password()
+            if case["auto"].get("len_u"):
+                req["username"] = radom_username_len(case["auto"]["len_u"])
+            if case["auto"].get("len_p"):
+                req["password"] = random_password_len(case["auto"]["len_p"])
+    return case
 # ================================================================
 # Hook：失败时记录额外信息
 # ================================================================

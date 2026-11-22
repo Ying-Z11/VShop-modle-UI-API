@@ -26,6 +26,7 @@ from pathlib import Path
 from config.settings import settings
 from common.logger import log
 
+
 # 项目根目录（用于解析相对路径的 SQLite 文件）
 # __file__ 是 common/db_utils.py，parent.parent → 项目根；
 # SQLite 连接不接受相对路径的模糊语义（取决于 CWD），统一转为绝对路径更稳

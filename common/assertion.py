@@ -341,6 +341,21 @@ class Assertion:
         segments = token.split(".")
         assert len(segments) == 3, f"accessToken 不是标准 JWT 三段式: {token[:50]}..."
 
+    #综合断言----------------根据yaml 用例excepted内容断言
+
+    @staticmethod
+    def assert_excepted(response,expected:dict):
+        """ expected:用例中的expected内容"""
+        Assertion.status_code(response,expected["http_status"])
+        # 用 is not None 判断，而不是 expected.get("code")：
+        # 0 是成功码（假值），异常用例又常写成 code: null，必须显式排除 None
+        if expected.get("code") is not None:
+            Assertion.biz_code(response, expected["code"])
+        if expected.get("message"):
+            Assertion.message_equal(response.message,expected["message"])
+        if expected.get("detail"):
+            Assertion.detail_equal(response.detail,expected["detail"])
+
     # ================================================================
     # 第四层：列表/集合断言
     # ================================================================
