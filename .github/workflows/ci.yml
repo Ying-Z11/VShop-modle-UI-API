@@ -1,122 +1,61 @@
-# ============================================================
-# GitHub Actions 工作流（CI）
-#
-# 整体结构（记住这三层就够）：
-#   name  —— 工作流名称，显示在仓库 Actions 页面
-#   on    —— 触发器：什么事件、什么分支会运行
-#   jobs  —— 一个工作流可包含多个 job；每个 job 在独立虚拟机上按 steps 顺序执行
-#
-# 本文件的执行链路（三种触发方式：push / PR / Actions 页手动点 Run workflow，
-# 走的是同一套 job，只是手动运行多了两个参数）：
-#   push / PR / 手动
-#     → 展开 3 个 Python 版本的并行 job（矩阵）
-#     → 检出代码 → 装依赖 → 后台启动 Mock → 轮询等就绪
-#     → 先跑 smoke 预检（快速失败）→ 再按 level 跑目标级别
-#     → 失败传 Mock 日志，始终传 Allure 结果
-#
-# 手动触发时可填两个参数（push / PR 不传参，自动回落到 all + yes）：
-#   level        执行级别：smoke / p0 / p1 / p2 / all
-#   include_web  是否包含 Web 用例：yes / no
-#
-# 前提：Web 用例在 CI 上跑需要「无头 + Playwright chromium」，
-# 即 config/dev.yaml 里 web.browser=chromium、web.headless=true（当前已是）。
-# ============================================================
-
-# 工作流名称（可随意改，仅用于展示）
 name: CI
 
-# on：触发器。不写 branches = 所有分支；写了 = 只在匹配分支上触发
 on:
   push:
-    # 只有推送到 main / master 才触发。
-    branches: [main, master]
-  pull_request:          # 任意 PR（包括 fork 提交的 PR）都会触发
 
-  # workflow_dispatch：开启「手动触发」。
-  # 加上它之后，仓库 → Actions 标签页 → 左侧选本工作流 → 右侧出现
-  # 「Run workflow」按钮，可选分支、填参数后手动点一下就开始跑，不用等 push/PR。
-  # 前提：本文件必须在默认分支（main/master）上存在，按钮才会出现。
+    branches: [main, master]
+  pull_request:
+
   workflow_dispatch:
-    # inputs：手动运行前弹出的表单参数，读取方式 ${{ inputs.参数名 }}
     inputs:
       level:
         description: "执行级别（对应 run.py --level）"
-        type: choice            # choice = 下拉框，只能选 options 里的值
+        type: choice
         default: all
         options: [smoke, p0, p1, p2, all]
       include_web:
         description: "是否包含 Web 用例"
         type: choice
-        # 这里刻意用字符串 yes/no 而不是 type: boolean：
-        # 布尔输入在 push/PR（无输入值）时是空值，配合表达式做默认值容易踩
-        # true/false/null 互相类型转换的坑；字符串判断更直白。
         default: "yes"
         options: ["yes", "no"]
 
-# jobs：一个或多个 job 的集合；job 之间默认并行
+
 jobs:
-  # test 是 job 的 ID（自定义），下面所有 steps 都属于它
   test:
-    # 显示名称；${{ }} 是 GitHub 表达式语法，这里读取矩阵变量
     name: Python ${{ matrix.python-version }}
-
-    # 运行环境：GitHub 托管的 Ubuntu 最新版虚拟机，每个 job 都是全新环境
     runs-on: ubuntu-latest
-
     strategy:
-      # false = 某个 Python 版本失败时，其余版本继续跑完（方便一次看全 3 个结果）
-      # true（默认）则任一失败就取消其他并行 job
       fail-fast: false
-
-      # 矩阵：把下面这份 job 定义展开成 3 个并行 job，
-      # 每个 job 里的 matrix.python-version 取不同值
       matrix:
         python-version: ["3.15", "3.14", "3.13"]
 
-    # steps：按顺序执行。某一步以非 0 退出码结束 → 该 step 失败，
-    # 后续 step 默认跳过（除非用 if: always()/failure() 显式执行）
     steps:
-      # ① 拉取仓库代码到虚拟机工作目录（不 checkout 就没有代码可跑）
       - name: 检出代码
         uses: actions/checkout@v4      # uses = 复用现成 Action；@v4 是版本标签（建议锁大版本）
 
-      # ② 安装指定版本的 Python，并开启 pip 缓存
       - name: 安装 Python
         uses: actions/setup-python@v5
-        with:                            # with = 传给该 Action 的输入参数
-          python-version: ${{ matrix.python-version }}   # 使用矩阵展开后的当前值
-          cache: pip                     # 按 requirements.txt 自动缓存 pip 包，加快后续构建
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
 
-      # ③ 安装项目依赖 + Playwright 浏览器
-      # run 后的 | 表示多行脚本，各行在同一个 shell 中顺序执行
       - name: 安装依赖
         run: |
           pip install -r requirements.txt
           # --with-deps 会顺带用 apt 安装系统依赖库，保证无图形界面的 CI 也能跑无头浏览器
           python -m playwright install --with-deps chromium
 
-      # ④ 后台启动 Mock 服务 → 轮询等待就绪 → 执行测试
       - name: 启动 Mock 服务并运行测试
-        # env：把工作流参数转成 shell 变量，run 脚本里直接用 $LEVEL / $INCLUDE_WEB。
-        # inputs.* 只在手动触发时有值；push / PR 时为空字符串，
-        # 所以用 || 回落到默认值 —— 非手动运行的行为与加参数之前完全一致。
         env:
           LEVEL: ${{ inputs.level || 'all' }}
           INCLUDE_WEB: ${{ inputs.include_web || 'yes' }}
         run: |
-          # nohup + 行尾 & ：把 uvicorn 放到后台，避免阻塞后面的命令；
-          # > logs/mock_server.log 2>&1 ：stdout 和 stderr 都写入日志文件，
-          # 这样服务起不来时能在下一个 step 里打印/上传日志排查
           nohup python -m uvicorn mock_server.app:app --host 127.0.0.1 --port 8000 > logs/mock_server.log 2>&1 &
-
-          # <<'EOF' 是 heredoc：把下面这段文本作为 python 解释器的标准输入（python -）。
-          # 引号写成 'EOF' 表示不做 shell 变量展开，脚本内容原样传给 python。
           python - <<'EOF'
           import time
           import urllib.request
 
           ready = False
-          # 最多等 30 秒：每秒探测一次首页，通了就跳出循环
           for _ in range(30):
               try:
                   urllib.request.urlopen("http://127.0.0.1:8000/", timeout=2)
@@ -125,8 +64,6 @@ jobs:
               except Exception:
                   time.sleep(1)
 
-          # 30 秒仍未就绪 → 打印 Mock 日志并以非 0 退出，让本 step 明确失败
-          # （而不是让后续用例全部报连接错误，难以定位）
           if not ready:
               print("===== Mock 服务启动失败，日志如下 =====")
               try:
@@ -136,8 +73,6 @@ jobs:
               raise SystemExit(1)
           EOF
 
-          # 把「级别 + 是否含 Web」统一收进一个函数，避免两处重复写 if：
-          #   --api → 只跑 testcases/api；不带 → api + web 都跑
           run_tests() {
             local lv="$1"
             if [ "$INCLUDE_WEB" = "yes" ]; then
@@ -146,32 +81,21 @@ jobs:
               python run.py --api --level "$lv"
             fi
           }
-
-          # 先打印本次实际生效的参数，方便在日志里确认手动填的值有没有传到
+          
           echo "执行参数: LEVEL=$LEVEL INCLUDE_WEB=$INCLUDE_WEB"
 
-          # 快速失败：目标级别不是 smoke 时，先独立跑一遍冒烟（核心链路挂了不必跑全量）；
-          # 手动选的正好是 smoke 就跳过预检，避免同一批用例跑两次
           if [ "$LEVEL" != "smoke" ]; then
             run_tests smoke
           fi
-
-          # 再按选择的级别执行；run.py 内部会 sys.exit(pytest 退出码)，
-          # 非 0 会让本 step 失败 → job 失败 → 触发后面 if: failure() 的上传步骤
           run_tests "$LEVEL"
 
-      # ⑤ 仅当之前有步骤失败时上传 Mock 日志（if: failure()）
       - name: 上传 Mock 服务日志
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          # artifact 名称带 Python 版本，避免矩阵 3 个 job 的结果互相覆盖
           name: mock-server-log-${{ matrix.python-version }}
           path: logs/mock_server.log
 
-      # ⑥ 无论成功失败都上传 Allure 结果（if: always()）
-      # 在 Actions 运行详情页下载 artifact 后，本地执行：
-      #   allure generate <下载目录> -o report --clean
       - name: 上传 Allure 结果
         if: always()
         uses: actions/upload-artifact@v4
