@@ -113,7 +113,7 @@ class TestUserDelete:
         # 2) 注销
         biz = user_api.delete(user_id)
         A.biz_success(biz)                  # 删除自身应成功（code == 0）
-        user_api.clear_token()              #清token避免全局污染
+        # user_api.clear_token()              #清token避免全局污染
 
         # 3) 管理员再查列表：删除后不应再出现
         biz_list = admin_user_api.get_list()
