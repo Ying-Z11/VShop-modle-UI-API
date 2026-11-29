@@ -16,6 +16,7 @@ python -m uvicorn mock_server.app:app --host 127.0.0.1 --port 8000
     allure generate ./reports/allure -o./reports/html --clean
     python run.py --clean          # 清理历史报告后执行
     python run_tests.py --notify    # 运行后发送通知
+    python run.py --api --html --notify
 
 环境变量:
     TEST_ENV=dev     # 开发环境（默认）
