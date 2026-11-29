@@ -113,6 +113,22 @@ class DatabasePool:
             # ↑ timeout=30：写锁冲突时最多等 30 秒再抛 "database is locked"
             self._connection.row_factory = sqlite3.Row
             # ↑ 让每行变成类似 dict 的 Row 对象（可 r["列名"] 访问），查询层据此转纯 dict
+
+            # 建表由 Mock 服务负责（mock_server/db.py 首次连接时执行 DDL），测试侧只读。
+            # 文件是空的（0 字节）或没有 users 表时，用例会报 "no such table: users"，
+            # 根因通常是 Mock 仍连着切换前的库（改完 database.driver 没重启 Mock），
+            # 这里提前打一条可操作的告警，省去翻代码猜。
+            has_users = self._connection.execute(
+                "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'users'"
+            ).fetchone()
+            if not has_users:
+                log.warning(
+                    "SQLite 库 {} 中暂无 users 表：Mock 服务首次连接该文件时会自动建表。"
+                    "若 Mock 已在运行仍报 no such table，说明它仍连着切换前的库"
+                    "（改完 database.driver 必须重启 Mock 服务，且两边 TEST_ENV 一致）",
+                    db_file,
+                )
+
             log.info("数据库连接成功 | sqlite: {}", db_file)
             return self._connection
 
@@ -214,6 +230,14 @@ class DatabasePool:
             # ↑ SQL 截断到 120 字符，防止超长语句刷屏日志
             cursor.execute(sql, params or ())   # 参数化执行；params=None 时传空元组防 TypeError
             rows = cursor.fetchall()            # 一次性取回全部行
+            if self._config["driver"] == "mysql":
+                # 结束只读事务，释放 MVCC 快照。
+                # MySQL 默认隔离级别是 REPEATABLE READ：本类是长连接单例，
+                # 若查询后不提交/回滚，这条连接会一直停留在第一次 SELECT 时的
+                # 快照上，看不到 Mock 服务（另一个连接）之后新插入的行，
+                # 表现为 db_consistency 查不到刚创建的商品/订单。
+                # 只读查询 commit 不改变数据，仅释放快照，代价可忽略。
+                conn.commit()
             log.debug("SQL RESULT | {} rows", len(rows))
             # sqlite3.Row 统一转 dict，保证返回 list[dict]
             # （MySQL 的 DictCursor 已是 dict，无需转换）

@@ -6,7 +6,7 @@
 - GET  /api/order/{order_id}        单个订单详情
 - PUT  /api/order/{order_id}/cancel 取消订单
 下单逻辑是本服务的核心业务流：校验商品存在 → 校验库存 → 扣库存（写库）→ 生成订单（写库）。
-库存扣减直接落 SQLite，测试框架的 db_consistency 用例可查库核对库存与订单的一致性。
+库存扣减直接落库（SQLite / MySQL，见 mock_server/db.py），测试框架的 db_consistency 用例可查库核对库存与订单的一致性。
 """
 from fastapi import APIRouter, HTTPException, Depends
 from pydantic import BaseModel

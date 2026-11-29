@@ -1,6 +1,6 @@
 # VShop-AutoTest
 
-一个基于 **pytest + requests + Allure** 的电商接口自动化测试框架，配套 **FastAPI + SQLite** 的 Mock 被测服务；另含一套 Playwright Web UI 用例（可选依赖）。
+一个基于 **pytest + requests + Allure** 的电商接口自动化测试框架，配套 **FastAPI + SQLite/MySQL** 的 Mock 被测服务；另含一套 Playwright Web UI 用例（可选依赖）。
 
 > 目标：让接口回归从"靠人记得跑、靠人看日志"，变成"随时可跑、结论可读、失败可查"。
 
@@ -16,7 +16,7 @@
 
 | 维度 | 说明 |
 |---|---|
-| **被测系统** | VShop Mock 电商服务（FastAPI + SQLite 持久化，另含 3 个 HTML 页面） |
+| **被测系统** | VShop Mock 电商服务（FastAPI + SQLite/MySQL 双驱动持久化，另含 3 个 HTML 页面） |
 | **接口用例** | **55 条**，覆盖认证 / 用户 / 商品 / 订单 / 文件 5 个模块 |
 | **Web 用例** | 14 条，POM 模式（需 Playwright + chromium） |
 | **分级执行** | smoke 11 / P0 11 / P1 36 / P2 9（标记可叠加，如 1 条同时标 P1、P2） |
@@ -31,8 +31,9 @@
 ### 1. 环境要求
 
 - **Python 3.10+**（开发环境实测 3.15）
-- **SQLite**：Python 内置，默认数据库，开箱即用
-- 可选：**MySQL 5.7+**（改 `config/*.yaml` 的 `database.driver`）
+- **数据库**：二选一
+  - **SQLite**（Python 内置）：`database.driver: "sqlite"`，开箱即用，文件落在 `mock_server/vshop_mock.db`
+  - **MySQL 5.7+**：`database.driver: "mysql"`，需要 PyMySQL + 本机 MySQL 服务；库和表由 Mock 服务首次连接时自动创建（`CREATE DATABASE IF NOT EXISTS`）
 - 可选：**Allure CLI 2.13+**（生成 HTML 报告）
 - 可选：**Playwright + chromium**（仅 Web 用例需要）
 
@@ -57,7 +58,10 @@ python -m uvicorn mock_server.app:app --host 127.0.0.1 --port 8000
 
 - Swagger 文档：<http://127.0.0.1:8000/docs>
 - HTML 页面：`/`（首页）、`/login.html`（登录页）、`/cart.html`（购物车页）
-- 数据库：`mock_server/vshop_mock.db`，首次连接自动建表；删除后下次启动自动重建（数据清空）
+- 数据库：由 `config/<env>.yaml` 的 `database.driver` 决定
+  - SQLite：`mock_server/vshop_mock.db`，首次连接自动建表；删除后下次启动自动重建（数据清空）
+  - MySQL：库名取 `database.database`（默认 `vshop_dev`），首次连接自动建库建表；切库前先确认 MySQL 已启动
+- 启动日志会打印实际连接的后端，例如 `[Mock DB] 已连接 mysql 127.0.0.1:3306/vshop_dev`
 
 ### 4. 执行测试
 
@@ -127,7 +131,7 @@ vshop-autotest/
 │
 ├── config/                       # 配置层
 │   ├── settings.py               #   单例配置加载器（TEST_ENV → dev/test/prod）
-│   ├── dev.yaml                  #   开发环境（Mock 服务 + SQLite）
+│   ├── dev.yaml                  #   开发环境（Mock 服务 + 本地 MySQL/SQLite）
 │   └── test.yaml                 #   测试环境（CI / MySQL）
 │
 ├── common/                       # 基础设施层
@@ -183,7 +187,8 @@ vshop-autotest/
 │
 ├── mock_server/                  # Mock 被测服务
 │   ├── app.py                    #   路由注册 + 3 个 HTML 页面
-│   ├── models.py                 #   建表 SQL、CRUD、JWT 签发/校验、MD5
+│   ├── db.py                     #   数据层：SQLite/MySQL 双驱动、建库建表、? → %s 适配
+│   ├── models.py                 #   业务 CRUD、JWT 签发/校验、MD5
 │   ├── routers/                  #   auth / user / product / order / file
 │   ├── templates/                #   index.html / login.html / cart.html
 │   └── uploads/                  #   上传文件落盘目录
@@ -213,7 +218,7 @@ common（基础设施：HTTP / 断言 / DB / 日志 / 重试 / Allure）
         ↑
 config（YAML 配置）      utils（数据生成 / 加解密 / 文件 / 时间）
         ↓
-mock_server（被测服务：FastAPI + SQLite）
+mock_server（被测服务：FastAPI + SQLite/MySQL，数据层见 db.py）
 ```
 
 **依赖方向：上层依赖下层，下层不感知上层。**
@@ -302,8 +307,9 @@ A.token_valida(biz.data)           # token 是标准 JWT 三段式
 
 ### 5. 数据库校验（`common/db_utils.py`）
 
-- 单例连接池 + 懒连接；默认 SQLite，可切 MySQL
-- `%s` 占位符自动适配 SQLite 的 `?`
+- 单例连接池 + 懒连接；驱动由 `database.driver` 决定（sqlite / mysql）
+- `%s` 占位符自动适配 SQLite 的 `?`（Mock 侧 `mock_server/db.py` 相反：写 `?`、MySQL 下换 `%s`）
+- MySQL 只读查询后自动 `commit()` 释放 MVCC 快照，否则长连接会停在 REPEATABLE READ 的旧快照上，看不到 Mock 新插入的行
 - 提供 `execute_query` / `execute_query_one` / `execute_update` / `table_exists` / `count`
 - 用例中用于"接口返回成功但数据没落库"这类漏测：
 
@@ -389,9 +395,9 @@ A.db_consistency(biz.data, row)
 |---|---|
 | `api.base_url` / `api.timeout` | 被测服务地址与超时 |
 | `admin.username` / `admin.password` | 管理员账号（`admin_client` 使用） |
-| `database.driver` | `sqlite` 或 `mysql` |
-| `database.file` | SQLite 文件路径（相对项目根） |
-| `database.host/port/user/password/database` | MySQL 连接参数 |
+| `database.driver` | `sqlite` 或 `mysql`（Mock 服务与测试框架读同一份配置） |
+| `database.file` | SQLite 文件路径（相对项目根，仅 `driver: sqlite` 生效） |
+| `database.host/port/user/password/database` | MySQL 连接参数（`driver: mysql` 生效） |
 | `log.level` / `log.stderr_level` | 文件 / 控制台日志级别 |
 | `log.rotation` / `log.retention` / `log.format` / `log.file` | 滚动、保留、格式、文件路径 |
 | `retry.max_attempts` / `retry.backoff_factor` | HTTP 层重试次数与退避 |
@@ -446,7 +452,9 @@ push / PR 触发时这两个 `inputs` 为空，脚本通过 `${{ inputs.level ||
 - Web 用例依赖 Playwright 与 chromium（`python -m playwright install chromium`），且配置需 `web.headless: true`；只跑接口时加 `--api`
 - `config/prod.yaml` 不在仓库中（被 `.gitignore` 忽略），需要时自行创建
 - `testdata/user_data.yaml` 为预留数据，当前未接入用例
-- `mock_server/vshop_mock.db` 可安全删除，服务下次启动会自动重建表结构
+- `database.driver: "sqlite"` 时，`mock_server/vshop_mock.db` 可安全删除，服务下次启动会自动重建表结构
+- `database.driver: "mysql"` 时需要本机 MySQL 已启动且账号有建库权限；Mock 与测试框架必须指向**同一个库**，否则 `db_consistency` 必然失败
+- CI（Ubuntu runner）里没有 MySQL 服务，`dev.yaml` 改成 mysql 后 CI 上的 DB 校验用例会失败；要么在 workflow 里加 `services: mysql`，要么给 CI 单独一份 `driver: sqlite` 的配置
 
 ---
 

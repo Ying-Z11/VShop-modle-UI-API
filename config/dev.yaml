@@ -16,9 +16,9 @@ admin:
   username: "Test"
   password: "123456"
 
-# ---- 数据库（默认 SQLite 开箱即用；切换 MySQL 只需改 driver）----
+# ---- 数据库（sqlite 零安装；mysql 需本机服务，库/表由 Mock 首次连接自动创建）----
 database:
-  driver: "sqlite"                    # sqlite（默认）| mysql
+  driver: "sqlite"                    # sqlite | mysql（Mock 服务与测试框架共用此配置）
   file: "mock_server/vshop_mock.db"   # SQLite 数据库文件（相对项目根目录）
   # ---- MySQL 连接参数（driver=mysql 时使用）----
   host: "127.0.0.1"
@@ -28,6 +28,15 @@ database:
   database: "vshop_dev"
   charset: "utf8mb4"
   pool_size: 5          # 连接池大小
+
+# -----------通知配置
+notification:
+  enabled: true  #启用设置true/false
+  dingtalk:
+    webhook: ""
+    secret: ""
+  feishu:
+    webhook: ""
 
 # ---- 日志 ----
 log:

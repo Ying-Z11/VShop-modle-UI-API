@@ -9,7 +9,9 @@ VShop Mock 电商平台 - FastAPI 主入口
 与测试工程的对接方式：
 - 测试框架（requests/httpx 封装层）直接按路径调用本服务的 REST 接口；
 - UI 测试通过本服务提供的 HTML 页面驱动浏览器操作；
-- 测试框架的 common/db_utils.py 可直接连接本服务落盘的 SQLite 文件做数据一致性校验。
+- 数据存储支持 SQLite / MySQL 双驱动（mock_server/db.py，由 config/<env>.yaml 的
+  database.driver 决定）；测试框架的 common/db_utils.py 读同一份配置，
+  直接连接同一个库做数据一致性校验。
 
 启动命令: uvicorn mock_server.app:app --host 127.0.0.1 --port 8000 --reload
 Swagger文档: http://127.0.0.1:8000/docs

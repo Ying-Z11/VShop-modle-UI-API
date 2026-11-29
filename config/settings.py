@@ -124,6 +124,7 @@ class Config:
 
 # ===== 全局单例实例 =====
 # 所有模块 from config.settings import settings 拿到的是同一个对象
+#无法使用settings["env"],因为settings是个实例化的类！get()是类内置的方法
 settings = Config()
 
 admin_user = settings.get("admin.username", "Test")

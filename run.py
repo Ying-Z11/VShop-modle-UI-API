@@ -15,6 +15,7 @@ python -m uvicorn mock_server.app:app --host 127.0.0.1 --port 8000
     直接命令生成
     allure generate ./reports/allure -o./reports/html --clean
     python run.py --clean          # 清理历史报告后执行
+    python run_tests.py --notify    # 运行后发送通知
 
 环境变量:
     TEST_ENV=dev     # 开发环境（默认）
@@ -27,6 +28,9 @@ import os
 import argparse
 import subprocess
 from pathlib import Path
+from common.logger import log
+import time
+from notifications.notifier_factory import NotifierFactory
 
 # 项目根目录
 PROJECT_ROOT = Path(__file__).resolve().parent
@@ -53,6 +57,10 @@ def parse_args():
     parser.add_argument("--html", action="store_true", help="执行后生成 Allure HTML 报告")
     parser.add_argument("--clean", action="store_true", help="清理历史报告后执行")
     parser.add_argument("--headless", action="store_true", default=True, help="无头模式（默认）")
+    #新增通知功能
+    parser.add_argument("--notify", action="store_true", help="测试后发送通知")
+    #环境选择
+    parser.add_argument("--env", default="dev", choices=["dev", "test", "prod"], help="测试环境")
     return parser.parse_args()
 
 
@@ -137,6 +145,71 @@ def print_summary(exit_code: int, args):
     print(f"  日志文件:    logs/test_run.log")
     print("=" * 60)
 
+#------------------通知-------------------
+def collect_allure_stats(results_dir: Path, duration: float, env: str) -> dict:
+    """从 Allure 结果目录统计用例数，要求 total 与 pytest 收集数一致。
+
+    两个坑必须处理，否则统计会虚高：
+
+    1. 只认 *-result.json。
+       目录里同时有 *-container.json（fixture 的 before/after 容器），
+       它的内容是 {uuid, befores, afters, start, stop}，根本没 status 字段。
+       原来 glob("*.json") 把它也算成一条用例，于是 160 = 58 result + 102 container。
+
+    2. 按 historyId 去重。
+       pytest.ini 开了 --reruns 2，失败的用例会重跑，Allure 每次尝试都写一份
+       *-result.json（失败重试 3 次 → 3 个文件）。实测一次 56 条用例的运行
+       产出 58 个 result（1 条用例失败重试 3 次），不去重就会多算。
+       去重键不能用 fullName：参数化用例的 fullName 相同，靠
+       case_param() 写入 allure.dynamic.parameter("case_title", ...) 才能区分，
+       反映到结果里就是 historyId 唯一。
+    """
+    import json
+
+    stats = {"total": 0, "passed": 0, "failed": 0, "skipped": 0, "errors": 0, "duration": duration, "env": env}
+    if not results_dir.exists():
+        return stats
+
+    # historyId -> 该用例的结果；同一用例多次重试时保留 stop 最大（最后一次）的那份
+    latest = {}
+    for f in results_dir.glob("*-result.json"):
+        try:
+            data = json.loads(f.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue      # 写了一半/损坏的文件跳过，不影响整体统计
+        key = data.get("historyId") or data.get("fullName") or f.stem
+        prev = latest.get(key)
+        if prev is None or data.get("stop", 0) >= prev.get("stop", 0):
+            latest[key] = data
+
+    for data in latest.values():
+        stats["total"] += 1
+        status = data.get("status", "")
+        if status == "passed":
+            stats["passed"] += 1
+        elif status == "failed":
+            stats["failed"] += 1
+        elif status == "broken":
+            stats["errors"] += 1
+        else:
+            # skipped / unknown 都归入跳过：Allure 里 unknown 表示状态未上报，
+            # 归到 skipped 才能保证 passed+failed+skipped+errors == total
+            stats["skipped"] += 1
+    return stats
+
+
+def send_notification(env: str, duration: float):
+    """发送测试结果通知。"""
+    log.info("开始发送测试通知...")
+
+    results_dir = PROJECT_ROOT / "reports" / "allure"
+    stats = collect_allure_stats(results_dir, duration, env)
+
+    sent = NotifierFactory.notify_all(stats)
+    if sent:
+        log.info(f"通知已发送: {', '.join(sent)}")
+    else:
+        log.info("无通知渠道可用（未配置 Webhook 或通知未启用）")
 
 def main():
     args = parse_args()
@@ -151,18 +224,20 @@ def main():
     print(f"[run] pytest {' '.join(pytest_args)}")
     print(f"[run] 环境: {os.environ.get('TEST_ENV', 'dev')}")
     print()
-
+    start_time = time.time()
     # 执行 pytest
     result = subprocess.run(
         [sys.executable, "-m", "pytest"] + pytest_args,
         cwd=PROJECT_ROOT,
     )
-
+    duration = time.time() - start_time
     # 生成报告    #  --html存在时 时 生成测试报告
     if args.html:
         generate_allure_report()
-
+    if args.notify:
+        send_notification(args.env, duration)
     # 摘要
+
     print_summary(result.returncode, args)
     sys.exit(result.returncode)
 

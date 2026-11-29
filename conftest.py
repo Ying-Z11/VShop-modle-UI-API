@@ -171,3 +171,5 @@ def pytest_runtest_makereport(item, call):
             pass  # allure 未安装时跳过
         except Exception:
             pass  # 截图附加失败不应影响测试流程本身，静默吞掉任何异常
+
+
