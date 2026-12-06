@@ -468,7 +468,7 @@ push / PR 触发时这两个 `inputs` 为空，脚本通过 `${{ inputs.level ||
 | 登录返回 404 `用户不存在`，带 Token 请求返回 401 `用户不存在` | 用户已被删除（如注销用例），重新注册/登录即可 |
 | 修改 YAML 配置后不生效 | `Config` 是单例，只在首次 import 时读盘；改完配置需重新启动 pytest |
 
-更多排查过程（日志丢失、Allure 用例合并、fixture 注入、身份隔离、code 断言）见 [问题.md](问题.md)。
+更多排查过程（日志丢失、Allure 用例合并、fixture 注入、身份隔离、code 断言）见 [问题.md](doc/问题.md)。
 
 ---
 

@@ -47,10 +47,19 @@ class TestRegisterAndLogin:
     CI 中任何一次运行都必须包含这两个标记的用例。
     """
     def test_register_manager(self, auth_api):
-        #管理员注册
+        """管理员注册
+        失败会在allure报告中看到断言细节：pytest 与 allure-pytest 插件的默认行为
+        即assert 条件（massage）--massage会出现在Allure中
+        用例里 A.biz_success(biz)
+          → assert 失败，抛 AssertionError("业务响应失败\n 期望...\n 实际...\n 消息:")
+          → pytest 记录该用例 failed（captured exception）
+          → allure_pytest 在 pytest_runtest_makereport 阶段把它写进 reports/allure/<uuid>-result.json
+          → Allure 前端读取 statusDetails.message 展示在失败详情顶部
+        """
         biz=auth_api.register("Test", '123456')
-        # A.biz_success(biz)
-        assert 1
+        A.biz_success(biz)
+        #
+        # assert 1
 
     #可以写个函数在assertion里面，判断excepted里面有什么直接判断什么
     # def assert_excepted(self):

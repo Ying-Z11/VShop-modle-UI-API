@@ -226,4 +226,6 @@ def get_expired_token(user_id: int, username: str) -> str:
         "exp": datetime.utcnow() - timedelta(hours=1),   # 过期时间 = 1 小时前 → 已过期
         "iat": datetime.utcnow() - timedelta(hours=3),
     }
+    #JWT_SECRET‌：必填，签名密钥。对称加密（如 HS256）用字符串密钥；非对称加密（如 RS256）用私钥。
+    #algorithm‌：必填，指定加密算法，如 "HS256"本项目 或 "RS256"
     return jwt.encode(payload, JWT_SECRET, algorithm=JWT_ALGORITHM)

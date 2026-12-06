@@ -79,6 +79,11 @@ class FeishuNotifier:
             [{"tag": "text", "text": f"时间: {time.strftime('%Y-%m-%d %H:%M:%S')}"}],
         ]
 
+        # 有 Allure HTML 地址时追加一条可点击链接（飞书 post 的 a 标签）
+        report_url = results.get("report_url")
+        if report_url:
+            content.append([{"tag": "a", "text": "查看 Allure 报告", "href": report_url}])
+
         return self.send_rich_text(
             title=f"API 测试报告 [{status}]",
             content=content,

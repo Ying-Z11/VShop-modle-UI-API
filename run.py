@@ -15,7 +15,9 @@ python -m uvicorn mock_server.app:app --host 127.0.0.1 --port 8000
     直接命令生成
     allure generate ./reports/allure -o./reports/html --clean
     python run.py --clean          # 清理历史报告后执行
-    python run_tests.py --notify    # 运行后发送通知
+    python run.py --notify         # 运行后发送通知
+    python run.py --notify-only    # 不执行用例，仅按现有 Allure 结果发送通知（CI 失败通知用）
+    python run.py --notify --report-url https://xxx   # 通知里带上 Allure HTML 地址
     python run.py --api --html --notify
 
 环境变量:
@@ -60,6 +62,16 @@ def parse_args():
     parser.add_argument("--headless", action="store_true", default=True, help="无头模式（默认）")
     #新增通知功能
     parser.add_argument("--notify", action="store_true", help="测试后发送通知")
+    parser.add_argument(
+        "--notify-only",
+        action="store_true",
+        help="不执行用例，仅按现有 Allure 结果发送通知（CI 里失败后单独发通知用）",
+    )
+    parser.add_argument(
+        "--report-url",
+        default=os.getenv("ALLURE_REPORT_URL", ""),
+        help="Allure HTML 报告地址（CI 传 GitHub Pages 地址；也可用环境变量 ALLURE_REPORT_URL）",
+    )
     #环境选择
     parser.add_argument("--env", default="dev", choices=["dev", "test", "prod"], help="测试环境")
     return parser.parse_args()
@@ -104,8 +116,8 @@ def build_pytest_args(args) -> list:
     return pytest_args
 
 
-def generate_allure_report():
-    """生成 Allure HTML 报告"""
+def generate_allure_report() -> bool:
+    """生成 Allure HTML 报告，返回是否生成成功"""
     allure_result = PROJECT_ROOT / "reports/allure"
     allure_report = PROJECT_ROOT / "reports/html"
 
@@ -113,7 +125,7 @@ def generate_allure_report():
     json_files = list(allure_result.glob("*-result.json"))
     if not json_files:
         print("[allure] 无测试结果，跳过报告生成")
-        return
+        return False
 
     allure_report.mkdir(parents=True, exist_ok=True)
 
@@ -125,9 +137,11 @@ def generate_allure_report():
     if result.returncode == 0:
         print(f"[allure] 报告已生成: {allure_report}/index.html")
         print(f"[allure] 打开报告: allure open {allure_report}")
+        return True
     else:
         print(f"[allure] 报告生成失败。请确认已安装 Allure CLI。")
         print(f"         安装方法: scoop install allure  或  brew install allure")
+        return False
 
 
 def print_summary(exit_code: int, args):
@@ -199,12 +213,23 @@ def collect_allure_stats(results_dir: Path, duration: float, env: str) -> dict:
     return stats
 
 
-def send_notification(env: str, duration: float):
-    """发送测试结果通知。"""
+def send_notification(env: str, duration: float, report_url: str = ""):
+    """发送测试结果通知。
+
+    report_url: Allure HTML 报告地址，会一并写进钉钉/飞书消息。
+    """
     log.info("开始发送测试通知...")
 
     results_dir = PROJECT_ROOT / "reports" / "allure"
     stats = collect_allure_stats(results_dir, duration, env)
+
+    # 报告地址优先级：显式传入（CI 的 Pages 地址）> 本地已生成的 HTML 文件
+    # CI 里若没拿到 Pages 地址，本地的 file:// 链接对其他人没意义，直接不带
+    if not report_url and os.environ.get("GITHUB_ACTIONS") != "true":
+        html_index = PROJECT_ROOT / "reports" / "html" / "index.html"
+        if html_index.exists():
+            report_url = html_index.as_uri()
+    stats["report_url"] = report_url
 
     sent = NotifierFactory.notify_all(stats)
     if sent:
@@ -214,6 +239,11 @@ def send_notification(env: str, duration: float):
 
 def main():
     args = parse_args()
+
+    # 只发通知：不跑用例，直接按现有 Allure 结果发送（CI 失败后单独调用）
+    if args.notify_only:
+        send_notification(args.env, 0.0, args.report_url)
+        return
 
     # 清理
     if args.clean:
@@ -236,7 +266,7 @@ def main():
     if args.html:
         generate_allure_report()
     if args.notify:
-        send_notification(args.env, duration)
+        send_notification(args.env, duration, args.report_url)
     # 摘要
 
     print_summary(result.returncode, args)

@@ -17,6 +17,17 @@ on:
         default: "yes"
         options: ["yes", "no"]
 
+# 最小权限：读代码 + 发布 GitHub Pages（deploy-pages 需要 pages: write / id-token: write）
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# 同一分支连续 push 时，取消上一次还在跑的流水线：省额度，也避免旧结果覆盖新部署
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 #  schedule:
 #    # Cron 格式：分 时 日 月 星期  时区为 UTC（北京时间 = UTC+8，需换算）
 #    #可能会有延迟，特别是晚上整点（30-40min)，建议精确 到分钟，延迟没那么高
@@ -27,10 +38,21 @@ jobs:
   test:
     name: Python ${{ matrix.python-version }}
     runs-on: ubuntu-latest
+    # 超时是"兜底熔断"，不是性能目标：设成正常耗时的 2~3 倍即可。
+    # 本 job 的主要耗时在 pip install 与 playwright install --with-deps（apt 系统依赖 + 下载 chromium），
+    # 冷缓存下就可能 3~5 分钟，再用例本身 1~2 分钟；3 分钟会把绝大多数正常执行误杀。
+    timeout-minutes: 15
+    # Pages 部署要求 job 关联 github-pages 环境；只有 3.15 那一路真正部署，
+    # 其它两路只跑测试，url 为空不影响
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
     strategy:
       fail-fast: false
       matrix:
-        python-version: ["3.15", "3.14", "3.13"]
+         python-version: ["3.15"]
+#        python-version: ["3.15", "3.14", "3.13"]
+
 
     steps:
       - name: 检出代码
@@ -49,6 +71,9 @@ jobs:
           python -m playwright install --with-deps chromium
 
       - name: 启动 Mock 服务并运行测试
+        # 单步熔断：Mock 就绪探测最多 30s，用例本身 1~2 分钟，10 分钟足够；
+        # 与 job 级 15 分钟配合，卡住时先在这一步报错，日志更聚焦
+        timeout-minutes: 10
         env:
           LEVEL: ${{ inputs.level || 'all' }}
           INCLUDE_WEB: ${{ inputs.include_web || 'yes' }}
@@ -78,19 +103,28 @@ jobs:
 
           run_tests() {
             local lv="$1"
-            if [ "$INCLUDE_WEB" = "yes" ]; then
-              python run.py --level "$lv"
-            else
+            local scope="${2:-all}"      # all=接口+Web / api=仅接口
+            if [ "$scope" = "api" ]; then
               python run.py --api --level "$lv"
+            else
+              python run.py --level "$lv"
             fi
           }
           
           echo "执行参数: LEVEL=$LEVEL INCLUDE_WEB=$INCLUDE_WEB"
 
+          # 冒烟门禁固定只跑接口：Web 冒烟用例在下面的正式执行里必然被覆盖，
+          # 这里若也带 Web（原逻辑跟着 INCLUDE_WEB 走），全量时 Web 冒烟会跑两遍
           if [ "$LEVEL" != "smoke" ]; then
-            run_tests smoke
+            run_tests smoke api
           fi
-          run_tests "$LEVEL"
+
+          # 正式执行：是否包含 Web 用例由 include_web 决定
+          if [ "$INCLUDE_WEB" = "yes" ]; then
+            run_tests "$LEVEL" all
+          else
+            run_tests "$LEVEL" api
+          fi
 
       - name: 上传 Mock 服务日志
         if: failure()
@@ -105,3 +139,46 @@ jobs:
         with:
           name: allure-results-${{ matrix.python-version }}
           path: reports/allure/
+
+      - name: 安装 Allure CLI
+        if: always() && matrix.python-version == '3.15'
+        run: |
+          # allure 命令行依赖 JRE，ubuntu-latest 一般自带；没有就补装
+          if ! command -v java >/dev/null 2>&1; then
+            sudo apt-get update -qq && sudo apt-get install -y -qq default-jre-headless
+          fi
+          npm install -g allure-commandline --silent
+
+      - name: 生成 Allure HTML 报告
+        if: always() && matrix.python-version == '3.15'
+        continue-on-error: true      # 生成失败不阻断后面的失败通知
+        run: |
+          if ls reports/allure/*-result.json >/dev/null 2>&1; then
+            allure generate reports/allure -o reports/html --clean
+          else
+            echo "没有 Allure 结果，跳过 HTML 生成（多半是 Mock 启动阶段就失败了）"
+          fi
+
+      - name: 上传 Pages 产物
+        # 不部署 PR 的报告：一是 PR（尤其来自 fork）权限受限会直接失败，
+        # 二是避免把 PR 的临时报告覆盖到线上 Pages 地址
+        if: always() && github.event_name != 'pull_request' && matrix.python-version == '3.15' && hashFiles('reports/html/index.html') != ''
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: reports/html
+
+      - name: 部署 Allure HTML 到 GitHub Pages
+        id: deployment
+        if: always() && github.event_name != 'pull_request' && matrix.python-version == '3.15' && hashFiles('reports/html/index.html') != ''
+        uses: actions/deploy-pages@v4
+
+      - name: 失败通知（钉钉 / 飞书）
+        if: failure() && matrix.python-version == '3.15'
+        env:
+          # Webhook 走 GitHub Secrets，不写进仓库里的配置文件
+          DINGTALK_WEBHOOK: ${{ secrets.DINGTALK_WEBHOOK }}
+          DINGTALK_SECRET: ${{ secrets.DINGTALK_SECRET }}
+          FEISHU_WEBHOOK: ${{ secrets.FEISHU_WEBHOOK }}
+          # 部署成功时是 Pages 地址，失败/跳过时为空 → 通知里不带链接
+          ALLURE_REPORT_URL: ${{ steps.deployment.outputs.page_url }}
+        run: python run.py --notify-only

@@ -2,8 +2,13 @@
 通知工厂 — 统一通知入口
 
 根据配置自动选择通知渠道（钉钉/飞书），支持多渠道并行通知。
+
+CI 场景：Webhook 属于敏感信息，不写进仓库配置文件。
+优先读环境变量（DINGTALK_WEBHOOK / DINGTALK_SECRET / FEISHU_WEBHOOK，
+由 GitHub Secrets 注入），没有再用 config/<env>.yaml 里的值。
 """
 
+import os
 from typing import Optional, List
 from config.settings import settings
 from common.logger import log
@@ -16,9 +21,9 @@ class NotifierFactory:
 
     @staticmethod
     def create_dingtalk() -> Optional[DingTalkNotifier]:
-        """创建钉钉通知器。"""
-        webhook = settings.get("notification.dingtalk.webhook", "")
-        secret = settings.get("notification.dingtalk.secret", "")
+        """创建钉钉通知器（环境变量优先，便于 CI 用 Secrets 注入）。"""
+        webhook = os.getenv("DINGTALK_WEBHOOK") or settings.get("notification.dingtalk.webhook", "")
+        secret = os.getenv("DINGTALK_SECRET") or settings.get("notification.dingtalk.secret", "")
         if not webhook:
             log.warning("钉钉 Webhook 未配置")
             return None
@@ -26,8 +31,8 @@ class NotifierFactory:
 
     @staticmethod
     def create_feishu() -> Optional[FeishuNotifier]:
-        """创建飞书通知器。"""
-        webhook = settings.get("notification.feishu.webhook", "")
+        """创建飞书通知器（环境变量优先，便于 CI 用 Secrets 注入）。"""
+        webhook = os.getenv("FEISHU_WEBHOOK") or settings.get("notification.feishu.webhook", "")
         if not webhook:
             log.warning("飞书 Webhook 未配置")
             return None

@@ -99,6 +99,10 @@ class DingTalkNotifier:
         # 根据结果选择颜色
         color = "green" if failed == 0 and errors == 0 else "red"
 
+        # Allure HTML 地址（CI 的 Pages 地址 / 本地生成的 HTML），没有就不加这一行
+        report_url = results.get("report_url")
+        report_line = f"**Allure 报告**: [点击查看]({report_url})\n\n" if report_url else ""
+
         markdown_text = (
             f"### API 自动化测试报告 [{status_emoji}]\n\n"
             f"**环境**: {results.get('env', 'unknown')}\n\n"
@@ -110,6 +114,7 @@ class DingTalkNotifier:
             f"**通过率**: {pass_rate:.1f}%\n\n"
             f"**耗时**: {duration:.1f}s\n\n"
             f"**时间**: {time.strftime('%Y-%m-%d %H:%M:%S')}\n\n"
+            f"{report_line}"
             f"> 由 AutoTest-Framework-Pro 自动发送"
         )
 
